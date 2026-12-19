@@ -7,6 +7,7 @@
 - Scope prediction reads, outcomes, and erasure by agent and person. Restrict accuracy and recent feedback to the requested domain.
 
 ### Fixed
+- Synchronize hypothesis registry access from the first call on each runner host, including hosts created without a client constructor.
 - Keep default prediction registries local to their owning host. Share only by injecting the same `prediction_stores:` map. Never publish scoped outcomes as public memory traces.
 - Resolve a prediction once. Ignore conflicting receipts, stale results, and contradictory comparisons with a declared expectation. Expiration supplies no calibration evidence.
 - Require `legion-logging` 1.5.0 or later. Report outcome storage failures without passing the provider exception or its payload to logging.

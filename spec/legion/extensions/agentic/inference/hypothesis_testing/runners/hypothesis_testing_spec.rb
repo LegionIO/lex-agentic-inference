@@ -6,6 +6,19 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Runner
   let(:client) { Legion::Extensions::Agentic::Inference::HypothesisTesting::Client.new }
 
   describe '#propose_hypothesis' do
+    it 'keeps concurrent first proposals on a runner host in the same owner registry' do
+      host = Object.new.extend(described_class)
+      scope = { agent_id: 'agent', identity: 'owner' }
+      proposals = Array.new(8) do |index|
+        Thread.new { host.propose_hypothesis(description: "proposal #{index}", **scope) }
+      end.map(&:value)
+
+      expect(host.hypothesis_report(**scope)[:total]).to eq(proposals.size)
+      expect(Object.new.extend(described_class).hypothesis_report(**scope)[:total]).to eq(0)
+      expect(host.erase_partner!(**scope)).to eq(erased: true, count: proposals.size)
+      expect(host.hypothesis_report(**scope)[:total]).to eq(0)
+    end
+
     it 'returns a hypothesis_id uuid' do
       result = client.propose_hypothesis(description: 'water boils at 100C')
       expect(result[:hypothesis_id]).to match(/\A[0-9a-f-]{36}\z/)

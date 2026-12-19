@@ -15,6 +15,11 @@ module Legion
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
+              # A runner host can extend this module without calling Client#initialize.
+              # Guard lookup and erasure from the first call while keeping registries host-local.
+              ENGINE_REGISTRY_LOCK = Mutex.new
+              private_constant :ENGINE_REGISTRY_LOCK
+
               def propose_hypothesis(description:, domain: 'general', identity: nil, agent_id: nil,
                                      prior: Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::PRIOR_DEFAULT, **)
                 engine = hypothesis_engine(identity: identity, agent_id: agent_id)
@@ -115,7 +120,7 @@ module Legion
 
               def erase_partner!(identity:, agent_id: nil, **)
                 key = hypothesis_key(identity: identity, agent_id: agent_id)
-                removed = engine_lock.synchronize { @hypothesis_engines&.delete(key) }
+                removed = ENGINE_REGISTRY_LOCK.synchronize { @hypothesis_engines&.delete(key) }
                 { erased: true, count: removed ? removed.hypotheses.size : 0 }
               end
 
@@ -130,13 +135,9 @@ module Legion
                 end.freeze
               end
 
-              def engine_lock
-                @engine_lock ||= Mutex.new
-              end
-
               def hypothesis_engine(identity: nil, agent_id: nil)
                 key = hypothesis_key(identity: identity, agent_id: agent_id)
-                engine_lock.synchronize do
+                ENGINE_REGISTRY_LOCK.synchronize do
                   @hypothesis_engines ||= {}
                   @hypothesis_engines[key] ||= Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::HypothesisEngine.new
                 end
