@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/inference/helpers/forecast_settings'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,8 +9,6 @@ module Legion
         module HypothesisTesting
           module Helpers
             class HypothesisEngine
-              include Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants
-
               attr_reader :hypotheses
 
               def initialize(**)
@@ -16,11 +16,11 @@ module Legion
                 @evaluation_lock = Mutex.new
               end
 
-              def propose(description:, domain: 'general',
-                          prior: Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::PRIOR_DEFAULT, **)
-                evict_oldest! if @hypotheses.size >= Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::MAX_HYPOTHESES
-
+              def propose(description:, domain: 'general', prior: nil, **)
+                policy = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing
+                prior = policy[:prior_default] if prior.nil?
                 h = Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Hypothesis.new(description: description, domain: domain, prior: prior)
+                (@hypotheses.size - policy[:max_hypotheses] + 1).times { @hypotheses.shift }
                 @hypotheses[h.id] = h
                 h
               end
@@ -30,35 +30,23 @@ module Legion
                   h = @hypotheses[hypothesis_id]
                   return nil unless h
 
-                  result = h.update_posterior!(evidence_strength: evidence_strength, supporting: supporting, evidence_id: evidence_id)
-                  return result if result.is_a?(Symbol)
-
-                  evaluate(hypothesis_id: hypothesis_id)
+                  h.update_posterior!(evidence_strength: evidence_strength, supporting: supporting, evidence_id: evidence_id, evaluate: true)
                 end
               end
 
               def evaluate(hypothesis_id:, **)
-                h = @hypotheses[hypothesis_id]
-                return nil unless h
-                return h if %i[confirmed disconfirmed].include?(h.status)
-
-                if h.posterior >= Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::CONFIRMATION_THRESHOLD
-                  h.confirm!
-                elsif h.posterior <= Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::DISCONFIRMATION_THRESHOLD
-                  h.disconfirm!
-                else
-                  h
-                end
+                @hypotheses[hypothesis_id]&.evaluate!
               end
 
               def competing_hypotheses(domain:, **)
                 @hypotheses.values.select { |h| h.domain == domain }
               end
 
-              def most_confident(limit: 5, **)
+              def most_confident(limit: nil, **)
+                limit = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:most_confident_limit] if limit.nil?
                 @hypotheses.values
                            .sort_by { |h| -h.posterior }
-                           .first(limit)
+                           .first([limit, @hypotheses.size].min)
               end
 
               def confirmation_rate
@@ -70,12 +58,13 @@ module Legion
               end
 
               def hypothesis_report
+                limit = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:report_limit]
                 by_status = @hypotheses.values.group_by(&:status).transform_values(&:count)
                 {
                   total:             @hypotheses.size,
                   by_status:         by_status,
                   confirmation_rate: confirmation_rate,
-                  most_confident:    most_confident(limit: 3).map(&:to_h)
+                  most_confident:    most_confident(limit: limit).map(&:to_h)
                 }
               end
 
@@ -85,13 +74,6 @@ module Legion
                   confirmation_rate: confirmation_rate,
                   total:             @hypotheses.size
                 }
-              end
-
-              private
-
-              def evict_oldest!
-                oldest_key = @hypotheses.min_by { |_, h| h.created_at }&.first
-                @hypotheses.delete(oldest_key) if oldest_key
               end
             end
           end

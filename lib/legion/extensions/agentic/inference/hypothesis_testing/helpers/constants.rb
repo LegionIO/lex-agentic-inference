@@ -7,12 +7,6 @@ module Legion
         module HypothesisTesting
           module Helpers
             module Constants
-              MAX_HYPOTHESES             = 300
-              CONFIRMATION_THRESHOLD     = 0.8
-              DISCONFIRMATION_THRESHOLD  = 0.2
-              EVIDENCE_WEIGHT            = 0.1
-              PRIOR_DEFAULT              = 0.5
-
               STATUS_LABELS = {
                 proposed:     'Proposed',
                 testing:      'Testing',

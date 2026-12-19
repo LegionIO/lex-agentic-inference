@@ -20,8 +20,7 @@ module Legion
               ENGINE_REGISTRY_LOCK = Mutex.new
               private_constant :ENGINE_REGISTRY_LOCK
 
-              def propose_hypothesis(description:, domain: 'general', identity: nil, agent_id: nil,
-                                     prior: Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::PRIOR_DEFAULT, **)
+              def propose_hypothesis(description:, domain: 'general', identity: nil, agent_id: nil, prior: nil, **)
                 engine = hypothesis_engine(identity: identity, agent_id: agent_id)
                 h = engine.propose(description: description, domain: domain, prior: prior)
                 log.debug "[hypothesis_testing] proposed id=#{h.id[0..7]} prior=#{h.prior}"
@@ -93,7 +92,7 @@ module Legion
                 }
               end
 
-              def most_confident_hypotheses(limit: 5, identity: nil, agent_id: nil, **)
+              def most_confident_hypotheses(limit: nil, identity: nil, agent_id: nil, **)
                 hypotheses = hypothesis_engine(identity: identity, agent_id: agent_id).most_confident(limit: limit)
                 log.debug "[hypothesis_testing] most_confident count=#{hypotheses.size}"
                 {

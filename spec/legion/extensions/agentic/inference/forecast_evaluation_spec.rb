@@ -13,6 +13,46 @@ RSpec.describe Legion::Extensions::Agentic::Inference, '.evaluate_forecasts' do
     described_class.evaluate_forecasts(task: 'release_review', episodes: rows, **)
   end
 
+  it 'rejects an oversized batch as a whole and honors the inclusive configured deadline' do
+    rows = [episode(number: 1, observed_at: 130), episode(number: 2, observed_at: 231)].each(&:freeze).freeze
+    Legion::Settings.with_overlay(extensions: { agentic: { inference: { forecast_evaluation: { max_episodes: 2, horizon_seconds: 30 } } } }) do
+      report = evaluate(rows: rows, horizon_seconds: 3600)
+      expect(report[:grades].map { |grade| grade[:id] }).to eq(['e1'])
+      expect(evaluate(rows: rows + [episode(number: 3)], max_episodes: 3)).to include(samples: 0, precision: nil)
+    end
+    expect(evaluate(rows: rows)).to include(samples: 2)
+  end
+
+  it 'permits a longer configured horizon and still rejects observations made before the forecast or after its deadline' do
+    rows = [episode(number: 1, observed_at: 7300), episode(number: 2, observed_at: 7401), episode(number: 3, observed_at: 299)]
+    expect(evaluate(rows: rows)).to include(samples: 0)
+    Legion::Settings.with_overlay(extensions: { agentic: { inference: { forecast_evaluation: { horizon_seconds: 7200 } } } }) do
+      expect(evaluate(rows: rows)[:grades].map { |grade| grade[:id] }).to eq(['e1'])
+    end
+  end
+
+  it 'accepts a larger configured history without retaining or modifying replayed grades' do
+    rows = Array.new(257) { |index| episode(number: index + 1).freeze }.freeze
+    expect(evaluate(rows: rows)).to include(samples: 0)
+    Legion::Settings.with_overlay(extensions: { agentic: { inference: { forecast_evaluation: { max_episodes: 257 } } } }) do
+      report = evaluate(rows: rows)
+      expect(report).to include(samples: 257, hits: 257, wins: 257)
+      report[:grades].first[:id].replace('changed')
+      expect(rows.first[:id]).to eq('e1')
+      expect(evaluate(rows: rows)[:grades].first[:id]).to eq('e1')
+      expect(evaluate(rows: rows + [episode(number: 258)])).to include(samples: 0)
+    end
+    expect(evaluate(rows: rows)).to include(samples: 0)
+  end
+
+  it 'keeps the record schema fixed when a configured window changes' do
+    rows = [episode(number: 1, horizon_seconds: 7200), episode(number: 2, evidence_ids: %w[a b c d e]),
+            episode(number: 3, id: 'a' * 129), episode(number: 4, evidence_ids: %w[a b c d])]
+    Legion::Settings.with_overlay(extensions: { agentic: { inference: { forecast_evaluation: { horizon_seconds: 7200 } } } }) do
+      expect(evaluate(rows: rows)[:grades].map { |grade| grade[:id] }).to eq(['e4'])
+    end
+  end
+
   it 'keeps paired baseline comparisons separate from unpaired forecasts, shadow candidates and abstentions' do
     rows = [episode(number: 1), episode(number: 2, follow_up: 'upgrade'), episode(number: 3, predicted: 'upgrade', follow_up: 'upgrade'),
             episode(number: 4, predicted: nil), episode(number: 5, baseline: nil)]

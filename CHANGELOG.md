@@ -2,11 +2,14 @@
 
 ## [0.2.1] - 2026-12-18
 ### Added
+- Read live forecast limits, prediction retention, confidence and query windows, and hypothesis capacities and report sizes from `extensions.agentic.inference`. Expose `Helpers::ForecastSettings.limits` before host discovery. Nested settings and reload support require `legion-settings` 1.4.5 or later.
+- Allow larger and smaller forecast batches. Configure hypothesis priors, evidence weights and decision thresholds, prediction confidence by mode and context, and unscoped outcome trace weights. Remove the unused per-tick prediction limit.
 - Evaluate prospective follow-up forecasts against independent human observations and the pre-recorded last-choice baseline. Report paired wins and losses, precision, coverage, and withheld-candidate grades separately.
 - Look up a prediction or hypothesis with `prediction(prediction_id:)` or `hypothesis(hypothesis_id:)`. Both original runner names remain available.
 - Scope prediction reads, outcomes, and erasure by agent and person. Restrict accuracy and recent feedback to the requested domain.
 
 ### Fixed
+- Keep the original prediction lifetime across settings changes and preserve the domain and confidence of retained grades when a smaller registry evicts their predictions.
 - Synchronize hypothesis registry access from the first call on each runner host, including hosts created without a client constructor.
 - Keep default prediction registries local to their owning host. Share only by injecting the same `prediction_stores:` map. Never publish scoped outcomes as public memory traces.
 - Resolve a prediction once. Ignore conflicting receipts, stale results, and contradictory comparisons with a declared expectation. Expiration supplies no calibration evidence.

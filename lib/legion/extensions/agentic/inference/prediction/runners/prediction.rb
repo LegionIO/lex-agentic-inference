@@ -2,6 +2,7 @@
 
 require 'securerandom'
 require 'legion/logging'
+require 'legion/extensions/agentic/inference/helpers/forecast_settings'
 
 module Legion
   module Extensions
@@ -24,6 +25,7 @@ module Legion
                   return { error: :invalid_confidence }
                 end
 
+                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
                 store = prediction_store(identity: identity, agent_id: agent_id)
                 domain ||= context[:domain] || context[:outcome_domain] || context.dig(:prediction_claim, :domain)
                 prediction = {
@@ -35,13 +37,13 @@ module Legion
                   description:   description,
                   status:        :pending,
                   created_at:    Time.now.utc,
-                  horizon:       Legion::Extensions::Agentic::Inference::Prediction::Helpers::Modes::PREDICTION_HORIZON
+                  horizon:       limits[:horizon_seconds]
                 }
 
                 store.write_prediction(prediction: prediction)
 
-                actionable = prediction[:confidence] >= Legion::Extensions::Agentic::Inference::Prediction::Helpers::Modes::PREDICTION_CONFIDENCE_MIN
-                measurement = store.statistics(domain: domain)
+                actionable = prediction[:confidence] >= limits[:confidence_min]
+                measurement = store.statistics(domain: domain, window: limits[:accuracy_window])
                 rolling_accuracy = measurement[:accuracy] if measurement[:total_outcomes].positive?
                 log.debug "[prediction] new: mode=#{mode} confidence=#{prediction[:confidence].round(2)} " \
                           "actionable=#{actionable} accuracy=#{rolling_accuracy&.round(2)} id=#{prediction[:prediction_id][0..7]}"
@@ -53,7 +55,7 @@ module Legion
                   actionable:       actionable,
                   rolling_accuracy: rolling_accuracy,
                   error_rate:       rolling_accuracy && (1.0 - rolling_accuracy).round(4),
-                  resolved:         store.recently_resolved(domain: domain)
+                  resolved:         store.recently_resolved(domain: domain, limit: limits[:recent_limit])
                 }
               end
 
@@ -74,7 +76,7 @@ module Legion
                 { predictions: preds, count: preds.size }
               end
 
-              def prediction_accuracy(window: 100, identity: nil, agent_id: nil, domain: nil, **)
+              def prediction_accuracy(window: nil, identity: nil, agent_id: nil, domain: nil, **)
                 prediction_store(identity: identity, agent_id: agent_id).statistics(window: window, domain: domain)
               end
 
@@ -103,44 +105,33 @@ module Legion
               end
 
               def estimate_confidence(mode:, context:, **)
-                base = case mode
-                       when :fault_localization then 0.7
-                       when :functional_mapping then 0.6
-                       when :counterfactual     then 0.4
-                       else                          0.5
-                       end
-                richness_bonus = [context.size * 0.02, 0.2].min
+                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+                defaults = limits[:mode_confidence]
+                base = defaults.fetch(mode, defaults[:boundary_testing])
+                richness_bonus = [context.size * limits[:context_weight], limits[:max_context_bonus]].min
                 [base + richness_bonus, 1.0].min
               end
 
               def record_outcome_trace(prediction:, outcome:, **)
                 # lex-agentic-memory is an optional provider for unscoped outcome traces.
                 return unless defined?(Legion::Extensions::Agentic::Memory::Trace::Runners::Traces)
+                return unless Legion::Extensions::Agentic::Inference::Prediction::Helpers::PredictionStore::GRADES.include?(outcome)
 
-                trace_params = case outcome
-                               when :correct
-                                 { type: :semantic, valence: 0.3, intensity: 0.3, unresolved: false }
-                               when :incorrect
-                                 { type: :episodic, valence: -0.5, intensity: 0.6, unresolved: true }
-                               when :partial
-                                 { type: :episodic, valence: -0.2, intensity: 0.4, unresolved: true }
-                               else
-                                 return
-                               end
-
+                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+                type = outcome == :correct ? :semantic : :episodic
                 runner = Object.new.extend(Legion::Extensions::Agentic::Memory::Trace::Runners::Traces)
                 runner.store_trace(
-                  type:                trace_params[:type],
+                  type:                type,
                   content_payload:     "prediction #{outcome}: mode=#{prediction[:mode]} confidence=#{prediction[:confidence]}",
                   domain_tags:         ['prediction', prediction[:mode].to_s],
                   origin:              :direct_experience,
-                  emotional_valence:   trace_params[:valence],
-                  emotional_intensity: trace_params[:intensity],
-                  unresolved:          trace_params[:unresolved],
+                  emotional_valence:   limits[:outcome_valence].fetch(outcome),
+                  emotional_intensity: limits[:outcome_intensity].fetch(outcome),
+                  unresolved:          outcome != :correct,
                   confidence:          prediction[:confidence]
                 )
 
-                log.debug "[prediction] created #{trace_params[:type]} trace for #{outcome} prediction"
+                log.debug "[prediction] created #{type} trace for #{outcome} prediction"
               rescue IOError, SystemCallError, RuntimeError => e
                 raise if e.is_a?(FrozenError)
 

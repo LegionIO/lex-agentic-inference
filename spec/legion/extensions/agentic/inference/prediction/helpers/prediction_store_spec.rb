@@ -25,6 +25,22 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Pred
   end
 
   describe '#write_prediction' do
+    it 'shrinks to the new capacity on write without losing or reassigning a retained grade' do
+      id = store.write_prediction(prediction: basic_prediction.merge(domain: :review))
+      store.resolve(prediction_id: id, outcome: :correct)
+      3.times { store.write_prediction(prediction: basic_prediction.dup) }
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { prediction: { max_predictions: 1 } } } }) do
+        latest = store.write_prediction(prediction: basic_prediction.dup)
+        expect(store.predictions.keys).to eq([latest])
+        store.write_prediction(prediction: basic_prediction.merge(prediction_id: id, domain: :planning, confidence: 0.1))
+        expect(store.resolve(prediction_id: id, outcome: :incorrect)).to be_nil
+        expect(store.statistics).to eq(accuracy: 1.0, total_outcomes: 1)
+        expect(store.recently_resolved(domain: :review)).to contain_exactly(
+          include(prediction_id: id, outcome_domain: :review, confidence: 0.75, outcome: :correct)
+        )
+      end
+    end
+
     it 'returns a UUID string' do
       id = store.write_prediction(prediction: basic_prediction.dup)
       expect(id).to match(/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/)
@@ -194,6 +210,23 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Pred
   end
 
   describe '#accuracy' do
+    it 'reads lower retention and query windows on an existing store, preserving explicit windows within capacity' do
+      %i[correct incorrect correct incorrect].each do |outcome|
+        id = store.write_prediction(prediction: basic_prediction.dup)
+        store.resolve(prediction_id: id, outcome: outcome)
+      end
+      policy = { max_outcomes: 2, accuracy_window: 1, recent_limit: 1 }
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { prediction: policy } } }) do
+        expect(store.statistics).to eq(accuracy: 0.0, total_outcomes: 1)
+        expect(store.statistics(window: 5)).to eq(accuracy: 0.5, total_outcomes: 2)
+        expect(store.recently_resolved.map { |row| row[:outcome] }).to eq([:incorrect])
+        expect(store.recently_resolved(limit: 5).size).to eq(2)
+        id = store.write_prediction(prediction: basic_prediction.dup)
+        store.resolve(prediction_id: id, outcome: :correct)
+      end
+      expect(store.outcomes.map { |row| row[:outcome] }).to eq(%i[incorrect correct])
+    end
+
     it 'returns 0.0 when no outcomes exist' do
       expect(store.accuracy).to eq(0.0)
     end

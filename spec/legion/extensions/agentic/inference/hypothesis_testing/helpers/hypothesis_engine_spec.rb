@@ -33,8 +33,8 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helper
       expect(h.prior).to eq(0.3)
     end
 
-    it 'evicts oldest when MAX_HYPOTHESES is reached' do
-      max = Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::MAX_HYPOTHESES
+    it 'evicts the oldest hypothesis at the configured capacity' do
+      max = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:max_hypotheses]
       max.times { |i| engine.propose(description: "h#{i}") }
       expect(engine.hypotheses.size).to eq(max)
       oldest_id = engine.hypotheses.values.min_by(&:created_at).id

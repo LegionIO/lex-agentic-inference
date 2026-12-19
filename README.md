@@ -80,9 +80,54 @@ grades = Legion::Extensions::Agentic::Inference.evaluate_forecasts(
 grades.values_at(:samples, :hits, :wins) # => [1, 1, 1]
 ```
 
-Use one observation per conversation and unique event IDs. When working with mixed owners, supply both `identity:` and `agent_id:` on the call and rows. Do not pass message content. At most 256 episodes are accepted. The one-hour observation window excludes expired guesses. The caller owns durable storage, provenance and removal of withdrawn evidence.
+Use one observation per conversation and unique event IDs. When working with mixed owners, supply both `identity:` and `agent_id:` on the call and rows. Do not pass message content. The caller owns durable storage, provenance, expiry at issuance and removal of withdrawn evidence.
 
 Precision uses only issued forecasts. Coverage uses all observed opportunities, including abstentions. Baseline comparisons and lift use only opportunities on which both methods forecast. Missing denominators yield `nil`. A withheld `candidate` receives a separate diagnostic grade without changing the official results. Legacy rows without anchor metadata can contribute historical precision but cannot invent baseline comparisons.
+
+## Inference settings
+
+The settings below live under `extensions.agentic.inference`. Each operation reads the current configuration, including partial overrides. A malformed value raises `ArgumentError` when its section is read.
+
+| Section | Defaults | Effect |
+|---|---|---|
+| `forecast_evaluation` | `max_episodes: 256`, `horizon_seconds: 3600` | Reject an entire batch over budget. Include observations through the exact deadline. |
+| `prediction` | `max_predictions: 1024`, `max_outcomes: 500` | Retain predictions and grades separately for each owner. |
+| `prediction` | `accuracy_window: 100`, `recent_limit: 20` | Set the default number of outcomes for accuracy and recent feedback. Explicit query sizes stay within retained history. |
+| `prediction` | `horizon_seconds: 3600`, `confidence_min: 0.65` | Set the lifetime and action threshold for newly issued predictions. |
+| `prediction` | `mode_confidence` defaults to `fault_localization: 0.7`, `functional_mapping: 0.6`, `boundary_testing: 0.5`, `counterfactual: 0.4` | Estimate confidence when the caller omits a score. |
+| `prediction` | `context_weight: 0.02`, `max_context_bonus: 0.2` | Add the weight for each context field, up to the bonus limit. |
+| `prediction` | `outcome_valence` defaults to `correct: 0.3`, `incorrect: -0.5`, `partial: -0.2` | Set the valence of an unscoped memory trace. |
+| `prediction` | `outcome_intensity` defaults to `correct: 0.3`, `incorrect: 0.6`, `partial: 0.4` | Set the intensity of an unscoped memory trace. |
+| `hypothesis_testing` | `max_hypotheses: 300`, `max_receipts: 512` | Bound hypotheses per owner and distinct evidence IDs per hypothesis. A full receipt set rejects additional evidence. |
+| `hypothesis_testing` | `most_confident_limit: 5`, `report_limit: 3` | Select how many ranked hypotheses to return in a query and in a report. |
+| `hypothesis_testing` | `prior_default: 0.5`, `evidence_weight: 0.1` | Initialize a hypothesis and scale each new observation. |
+| `hypothesis_testing` | `confirmation_threshold: 0.8`, `disconfirmation_threshold: 0.2` | Confirm at or above the upper threshold and disconfirm at or below the lower threshold. |
+
+Counts and durations must be positive integers. Operators can raise or lower both the 256-episode default and the one-hour horizon. Each observation still permits at most four evidence IDs. Scores and weights must be finite numbers from zero through one, except for valence, which ranges from −1 through 1. The disconfirmation threshold must be below the confirmation threshold. A reload leaves concluded hypotheses and previously counted evidence intact.
+
+To restrict evaluation to 32 episodes over fifteen minutes, put this in your LegionIO settings file.
+
+```json
+{
+  "extensions": {
+    "agentic": {
+      "inference": {
+        "forecast_evaluation": { "max_episodes": 32, "horizon_seconds": 900 }
+      }
+    }
+  }
+}
+```
+
+Callers can read the same limits before submitting a history, even before host discovery.
+
+```ruby
+require 'legion/extensions/agentic/inference/helpers/forecast_settings'
+limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.limits
+limits.values_at(:max_episodes, :horizon_seconds) # => [32, 900] with the example settings
+```
+
+The evaluator never changes stored rows. Record the original deadline when issuing a forecast and exclude expired evidence before submitting eligible episodes. Keep the latest eligible episodes within `max_episodes`. The prediction runner retains each issued horizon across configuration changes. Reducing a store's capacity evicts the oldest entries on its next write. A retained grade still refers to its original prediction after eviction.
 
 ## Prediction ownership
 
@@ -109,7 +154,7 @@ Only the first resolution of a pending prediction counts. Repeated or conflictin
 returns `resolved: false, reason: :already_resolved`. Lookup accepts both `prediction` and
 `get_prediction`. Resolving an unknown ID in the selected partition returns `reason: :not_found`.
 Use `domain:` to restrict accuracy and recent feedback to one task. The registry keeps the last
-500 observed outcomes. Expired predictions contribute no grades.
+500 observed outcomes by default. Expired predictions contribute no grades.
 
 ## Development
 

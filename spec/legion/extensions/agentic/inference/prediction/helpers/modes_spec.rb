@@ -34,45 +34,42 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Mode
     end
   end
 
-  describe 'PREDICTION_CONFIDENCE_MIN' do
+  describe 'configured prediction confidence' do
+    subject(:minimum) { Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction.fetch(:confidence_min) }
+
     it 'is 0.65' do
-      expect(described_class::PREDICTION_CONFIDENCE_MIN).to eq(0.65)
+      expect(minimum).to eq(0.65)
     end
 
     it 'is a float' do
-      expect(described_class::PREDICTION_CONFIDENCE_MIN).to be_a(Float)
+      expect(minimum).to be_a(Float)
     end
 
     it 'is in the valid 0.0-1.0 range' do
-      expect(described_class::PREDICTION_CONFIDENCE_MIN).to be_between(0.0, 1.0)
+      expect(minimum).to be_between(0.0, 1.0)
     end
   end
 
-  describe 'MAX_PREDICTIONS_PER_TICK' do
-    it 'is 5' do
-      expect(described_class::MAX_PREDICTIONS_PER_TICK).to eq(5)
-    end
-
-    it 'is an integer' do
-      expect(described_class::MAX_PREDICTIONS_PER_TICK).to be_an(Integer)
-    end
-
-    it 'is positive' do
-      expect(described_class::MAX_PREDICTIONS_PER_TICK).to be > 0
-    end
+  it 'configures the confidence of every supported mode' do
+    defaults = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+    expect(defaults[:mode_confidence].keys).to match_array(described_class::REASONING_MODES)
+    expect(defaults[:mode_confidence]).to eq(fault_localization: 0.7, functional_mapping: 0.6, boundary_testing: 0.5, counterfactual: 0.4)
+    expect(defaults).to include(context_weight: 0.02, max_context_bonus: 0.2)
   end
 
-  describe 'PREDICTION_HORIZON' do
+  describe 'configured prediction horizon' do
+    subject(:horizon) { Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction.fetch(:horizon_seconds) }
+
     it 'is 3600' do
-      expect(described_class::PREDICTION_HORIZON).to eq(3600)
+      expect(horizon).to eq(3600)
     end
 
     it 'is an integer' do
-      expect(described_class::PREDICTION_HORIZON).to be_an(Integer)
+      expect(horizon).to be_an(Integer)
     end
 
     it 'represents one hour in seconds' do
-      expect(described_class::PREDICTION_HORIZON).to eq(60 * 60)
+      expect(horizon).to eq(60 * 60)
     end
   end
 

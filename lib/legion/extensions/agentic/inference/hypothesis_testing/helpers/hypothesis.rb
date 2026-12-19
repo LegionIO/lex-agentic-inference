@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'securerandom'
+require 'legion/extensions/agentic/inference/helpers/forecast_settings'
+require 'legion/extensions/agentic/inference/hypothesis_testing/helpers/constants'
 
 module Legion
   module Extensions
@@ -9,15 +11,11 @@ module Legion
         module HypothesisTesting
           module Helpers
             class Hypothesis
-              include Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants
-
-              MAX_RECEIPTS = 512
-
               attr_reader :id, :description, :domain, :prior, :posterior,
                           :evidence_count, :status, :created_at
 
-              def initialize(description:, domain: 'general',
-                             prior: Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::PRIOR_DEFAULT, **)
+              def initialize(description:, domain: 'general', prior: nil, **)
+                prior = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:prior_default] if prior.nil?
                 @id             = SecureRandom.uuid
                 @description    = description
                 @domain         = domain
@@ -29,23 +27,24 @@ module Legion
                 @created_at     = Time.now.utc
               end
 
-              def update_posterior!(evidence_strength:, supporting: true, evidence_id: nil, **)
+              def update_posterior!(evidence_strength:, supporting: true, evidence_id: nil, evaluate: false, **)
                 return :invalid_evidence unless [true, false].include?(supporting)
                 unless evidence_strength.is_a?(Numeric) && evidence_strength.real? && evidence_strength.finite? && evidence_strength.positive?
                   return :invalid_evidence
                 end
                 return :duplicate_evidence if @receipts.key?(evidence_id)
-                return :concluded if @status == :confirmed || @status == :disconfirmed
+                return :concluded if concluded?
 
+                policy = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing
                 unless evidence_id.nil?
                   return :invalid_evidence unless evidence_id.is_a?(String) && evidence_id.bytesize <= 128 && !evidence_id.strip.empty?
-                  return :capacity_reached if @receipts.size >= MAX_RECEIPTS
+                  return :capacity_reached if @receipts.size >= policy[:max_receipts]
 
                   @receipts[evidence_id] = true
                 end
 
                 @status = :testing
-                weight  = Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::EVIDENCE_WEIGHT * evidence_strength.clamp(0.0, 1.0)
+                weight = policy[:evidence_weight] * evidence_strength.clamp(0.0, 1.0)
 
                 @posterior = if supporting
                                @posterior + (weight * (1.0 - @posterior))
@@ -55,18 +54,28 @@ module Legion
 
                 @posterior = @posterior.clamp(0.0, 1.0).round(10)
                 @evidence_count += 1
+                apply_thresholds(policy: policy) if evaluate
+                self
+              end
+
+              def evaluate!(**)
+                return self if concluded?
+
+                apply_thresholds(policy: Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing)
                 self
               end
 
               def confirm!(**)
+                threshold = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:confirmation_threshold]
                 @status    = :confirmed
-                @posterior = [@posterior, Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::CONFIRMATION_THRESHOLD].max.round(10)
+                @posterior = [@posterior, threshold].max.round(10)
                 self
               end
 
               def disconfirm!(**)
+                threshold = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:disconfirmation_threshold]
                 @status    = :disconfirmed
-                @posterior = [@posterior, Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::DISCONFIRMATION_THRESHOLD].min.round(10)
+                @posterior = [@posterior, threshold].min.round(10)
                 self
               end
 
@@ -89,6 +98,19 @@ module Legion
                   confidence_label: confidence_label,
                   created_at:       @created_at
                 }
+              end
+
+              private
+
+              def concluded?
+                %i[confirmed disconfirmed].include?(@status)
+              end
+
+              # Use the same settings snapshot for the evidence and its verdict.
+              def apply_thresholds(policy:)
+                @status = :confirmed if @posterior >= policy[:confirmation_threshold]
+                @status = :disconfirmed if @posterior <= policy[:disconfirmation_threshold]
+                @posterior = @posterior.round(10) if concluded?
               end
             end
           end

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/inference/helpers/forecast_settings'
+
 module Legion
   module Extensions
     module Agentic
@@ -8,26 +10,25 @@ module Legion
         # Predictions and the naive baseline are frozen at the opening turn.
         # Never reconstruct a missing forecast from what the person later said.
         module ForecastEvaluation
-          MAX_EPISODES = 256
-          HORIZON = 3600
           FIELDS = %i[id conversation task source follow_up predicted baseline candidate
                       forecast_id at observed_at evidence_ids agent_id identity].freeze
           REFERENCE = /\A[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}\z/
           LABEL = /\A[a-z][a-z0-9_]{0,63}\z/
 
           def evaluate_forecasts(task:, episodes:, agent_id: nil, identity: nil, **)
+            limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.limits
             scope = { agent_id: agent_id, identity: identity }.compact
-            return summary([]) unless valid_input?(task, episodes, scope)
+            return summary([]) unless valid_input?(task, episodes, scope, limits[:max_episodes])
 
-            rows = episodes.filter_map { |input| observation(input, task.to_s, scope) }
+            rows = episodes.filter_map { |input| observation(input, task.to_s, scope, limits[:horizon_seconds]) }
             grades = independent(rows).map { |row| grade(row) }
             summary(grades)
           end
 
           private
 
-          def valid_input?(task, episodes, scope)
-            return false unless episodes.is_a?(Array) && episodes.size <= MAX_EPISODES && label?(task)
+          def valid_input?(task, episodes, scope, max_episodes)
+            return false unless episodes.is_a?(Array) && episodes.size <= max_episodes && label?(task)
 
             scope.empty? || (scope.size == 2 && scope.values.all? { |key| key.is_a?(String) && !key.strip.empty? })
           end
@@ -42,24 +43,24 @@ module Legion
             row if row.size == input.size && (row.keys - FIELDS).empty?
           end
 
-          def observation(input, task, scope)
+          def observation(input, task, scope, horizon_seconds)
             row = normalize_episode(input)
             return unless row && row.slice(:agent_id, :identity) == scope
             return unless row[:source].to_s == 'human' && row[:task].to_s == task
             return unless reference?(row[:id]) && reference?(row[:conversation]) && label?(row[:follow_up])
             return unless row[:predicted].nil? || label?(row[:predicted])
-            return unless valid_anchor?(row)
+            return unless valid_anchor?(row, horizon_seconds)
 
             row
           end
 
-          def valid_anchor?(row)
+          def valid_anchor?(row, horizon_seconds)
             # Legacy rows predate prospective comparison. Keep only their
             # original grades, with no invented baseline or extra observations.
             return !row[:baseline] && !row[:candidate] unless row.keys.intersect?(%i[forecast_id at observed_at evidence_ids])
             return false unless reference?(row[:forecast_id]) && row[:forecast_id] != row[:id]
             return false unless row[:at].is_a?(Integer) && row[:observed_at].is_a?(Integer) && row[:at] >= 0
-            return false unless (row[:observed_at] - row[:at]).between?(0, HORIZON)
+            return false unless (row[:observed_at] - row[:at]).between?(0, horizon_seconds)
 
             ids = row.fetch(:evidence_ids, [])
             ids.is_a?(Array) && ids.size <= 4 && ids.all? { |id| reference?(id) } &&

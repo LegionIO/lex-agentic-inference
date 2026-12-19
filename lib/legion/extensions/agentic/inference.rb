@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'inference/version'
+require 'legion/extensions/agentic/inference/settings'
 require 'legion/extensions/agentic/inference/forecast_evaluation'
 require_relative 'inference/coherence'
 require_relative 'inference/debugging'

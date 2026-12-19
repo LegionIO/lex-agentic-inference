@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'securerandom'
+require 'legion/extensions/agentic/inference/helpers/forecast_settings'
 
 module Legion
   module Extensions
@@ -9,8 +10,6 @@ module Legion
         module Prediction
           module Helpers
             class PredictionStore
-              MAX_OUTCOMES = 500
-              MAX_PREDICTIONS = 1024
               GRADES = %i[correct incorrect partial].freeze
 
               attr_reader :identity, :agent_id
@@ -42,13 +41,14 @@ module Legion
               end
 
               def write_prediction(prediction:, **)
+                capacity = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction[:max_predictions]
                 @mutex.synchronize do
                   id = prediction[:prediction_id] ||= SecureRandom.uuid
-                  return id if @predictions.key?(id)
+                  return id if @predictions.key?(id) || @outcomes.any? { |entry| entry[:prediction_id] == id }
 
                   prediction[:created_at] ||= Time.now.utc
                   prediction[:status] ||= :pending
-                  @predictions.shift if @predictions.size >= MAX_PREDICTIONS
+                  (@predictions.size - capacity + 1).times { @predictions.shift }
                   @predictions[id] = copy(prediction)
                   id
                 end
@@ -76,6 +76,7 @@ module Legion
               end
 
               def grade(prediction_id:, outcome:, actual: nil, **)
+                capacity = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction[:max_outcomes]
                 @mutex.synchronize do
                   pred = @predictions[prediction_id]
                   return { reason: :not_found } unless pred
@@ -92,8 +93,10 @@ module Legion
                   return { reason: :contradictory_outcome } unless consistent?(pred, outcome, actual)
 
                   pred.merge!(status: outcome, actual: copy(actual), resolved_at: now)
-                  @outcomes << { prediction_id: pred[:prediction_id], domain: domain_of(pred), outcome: outcome, at: now }
-                  @outcomes.shift if @outcomes.size > MAX_OUTCOMES
+                  # A retained grade can outlive its prediction after a capacity change.
+                  @outcomes << { prediction_id: pred[:prediction_id], mode: pred[:mode], confidence: pred[:confidence],
+                                 domain: domain_of(pred), outcome: outcome, at: now }
+                  @outcomes.shift(@outcomes.size - capacity) if @outcomes.size > capacity
                   { prediction: copy(pred) }
                 end
               end
@@ -116,14 +119,16 @@ module Legion
                 end
               end
 
-              def accuracy(window: 100, domain: nil, **)
+              def accuracy(window: nil, domain: nil, **)
                 statistics(window: window, domain: domain)[:accuracy]
               end
 
-              def statistics(window: 100, domain: nil, **)
+              def statistics(window: nil, domain: nil, **)
+                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+                window = limits[:accuracy_window] if window.nil?
                 @mutex.synchronize do
-                  observations = matching(domain)
-                  recent = observations.last(window.clamp(0, MAX_OUTCOMES))
+                  observations = matching(domain, limits[:max_outcomes])
+                  recent = observations.last(window.clamp(0, observations.size))
                   ratio = recent.empty? ? 0.0 : recent.count { |row| row[:outcome] == :correct }.fdiv(recent.size)
                   { accuracy: ratio, total_outcomes: recent.size }
                 end
@@ -137,15 +142,15 @@ module Legion
                 @mutex.synchronize { @predictions.values.count { |pred| GRADES.include?(pred[:status]) } }
               end
 
-              def recently_resolved(limit: 20, domain: nil, **)
+              def recently_resolved(limit: nil, domain: nil, **)
+                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+                limit = limits[:recent_limit] if limit.nil?
                 @mutex.synchronize do
-                  matching(domain).last(limit).filter_map do |entry|
-                    pred = @predictions[entry[:prediction_id]]
-                    next unless pred
-
-                    copy({ prediction_id: entry[:prediction_id], domain: pred[:mode],
-                         outcome_domain: domain_of(pred), outcome: entry[:outcome],
-                         accurate: entry[:outcome] == :correct, confidence: pred[:confidence],
+                  observations = matching(domain, limits[:max_outcomes])
+                  observations.last([limit, observations.size].min).map do |entry|
+                    copy({ prediction_id: entry[:prediction_id], domain: entry[:mode],
+                         outcome_domain: entry[:domain], outcome: entry[:outcome],
+                         accurate: entry[:outcome] == :correct, confidence: entry[:confidence],
                          resolved_at: entry[:at] })
                   end
                 end
@@ -164,10 +169,11 @@ module Legion
 
               private
 
-              def matching(domain)
-                return @outcomes if domain.nil?
+              def matching(domain, capacity)
+                retained = @outcomes.size > capacity ? @outcomes.last(capacity) : @outcomes
+                return retained if domain.nil?
 
-                @outcomes.select { |entry| entry[:domain].to_s == domain.to_s }
+                retained.select { |entry| entry[:domain].to_s == domain.to_s }
               end
 
               def domain_of(pred)

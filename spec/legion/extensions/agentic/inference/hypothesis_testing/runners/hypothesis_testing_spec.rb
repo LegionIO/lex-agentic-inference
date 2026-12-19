@@ -6,6 +6,19 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Runner
   let(:client) { Legion::Extensions::Agentic::Inference::HypothesisTesting::Client.new }
 
   describe '#propose_hypothesis' do
+    it 'respects live capacity and separate ranking and report limits on an existing runner' do
+      5.times { |index| client.propose_hypothesis(description: "h#{index}") }
+      limits = { max_hypotheses: 3, most_confident_limit: 2, report_limit: 1 }
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { hypothesis_testing: limits } } }) do
+        client.propose_hypothesis(description: 'latest', prior: 0.9)
+        expect(client.hypothesis_report[:total]).to eq(3)
+        expect(client.hypothesis_report[:most_confident]).to contain_exactly(include(description: 'latest'))
+        expect(client.most_confident_hypotheses[:count]).to eq(2)
+        expect(client.most_confident_hypotheses(limit: 3)[:count]).to eq(3)
+        expect(client.competing_hypotheses(domain: 'general')[:hypotheses].map { |row| row[:description] }).to eq(%w[h3 h4 latest])
+      end
+    end
+
     it 'keeps concurrent first proposals on a runner host in the same owner registry' do
       host = Object.new.extend(described_class)
       scope = { agent_id: 'agent', identity: 'owner' }
@@ -58,6 +71,40 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Runner
 
   describe '#test_hypothesis' do
     let(:proposed) { client.propose_hypothesis(description: 'testable') }
+
+    it 'uses the configured prior, evidence weight and thresholds without reopening a concluded hypothesis on reload' do
+      policy = { prior_default: 0.4, evidence_weight: 0.5, confirmation_threshold: 0.7, disconfirmation_threshold: 0.25 }
+      id = Legion::Settings.with_overlay(extensions: { agentic: { inference: { hypothesis_testing: policy } } }) do
+        expect(proposed[:prior]).to eq(0.4)
+        other = client.propose_hypothesis(description: 'other', prior: 0.5)
+        expect(client.test_hypothesis(hypothesis_id: other[:hypothesis_id], evidence_strength: 1, supporting: false))
+          .to include(status: :disconfirmed, posterior: 0.25)
+        expect(client.test_hypothesis(hypothesis_id: proposed[:hypothesis_id], evidence_strength: 1, evidence_id: 'initial'))
+          .to include(status: :confirmed, posterior: 0.7)
+        proposed[:hypothesis_id]
+      end
+      expect(client.evaluate_hypothesis(hypothesis_id: id)).to include(status: :confirmed, posterior: 0.7, evidence_count: 1)
+      expect(client.test_hypothesis(hypothesis_id: id, evidence_id: 'initial', evidence_strength: 1)).to include(reason: :duplicate_evidence)
+      expect(client.test_hypothesis(hypothesis_id: id, evidence_id: 'later', evidence_strength: 1)).to include(reason: :concluded)
+    end
+
+    it 'validates policy before consuming a new receipt' do
+      id = proposed[:hypothesis_id]
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { hypothesis_testing: { evidence_weight: -1 } } } }) do
+        expect { client.test_hypothesis(hypothesis_id: id, evidence_id: 'test', evidence_strength: 1) }.to raise_error(ArgumentError, /evidence_weight/)
+      end
+      expect(client.test_hypothesis(hypothesis_id: id, evidence_id: 'test', evidence_strength: 1)).to include(evidence_count: 1, posterior: 0.55)
+    end
+
+    it 'rejects evidence at capacity without forgetting a previously counted receipt' do
+      id = proposed[:hypothesis_id]
+      client.test_hypothesis(hypothesis_id: id, evidence_id: 'receipt', evidence_strength: 0.5)
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { hypothesis_testing: { max_receipts: 1 } } } }) do
+        expect(client.test_hypothesis(hypothesis_id: id, evidence_id: 'next', evidence_strength: 0.5)).to include(reason: :capacity_reached)
+        expect(client.test_hypothesis(hypothesis_id: id, evidence_id: 'receipt', evidence_strength: 0.5)).to include(reason: :duplicate_evidence)
+      end
+      expect(client.test_hypothesis(hypothesis_id: id, evidence_id: 'next', evidence_strength: 0.5)).to include(tested: true, evidence_count: 2)
+    end
 
     it 'returns tested: true for a known hypothesis' do
       result = client.test_hypothesis(hypothesis_id: proposed[:hypothesis_id], evidence_strength: 0.5, supporting: true)
