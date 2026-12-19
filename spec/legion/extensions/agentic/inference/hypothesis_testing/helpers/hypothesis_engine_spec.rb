@@ -71,25 +71,25 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helper
 
   describe '#evaluate' do
     it 'returns nil for unknown hypothesis_id' do
-      expect(engine.evaluate('nonexistent')).to be_nil
+      expect(engine.evaluate(hypothesis_id: 'nonexistent')).to be_nil
     end
 
     it 'confirms when posterior >= CONFIRMATION_THRESHOLD' do
       h = engine.propose(description: 'evaluate confirm', prior: 0.9)
-      engine.evaluate(h.id)
+      engine.evaluate(hypothesis_id: h.id)
       expect(h.status).to eq(:confirmed)
     end
 
     it 'disconfirms when posterior <= DISCONFIRMATION_THRESHOLD' do
       h = engine.propose(description: 'evaluate disconfirm', prior: 0.1)
-      engine.evaluate(h.id)
+      engine.evaluate(hypothesis_id: h.id)
       expect(h.status).to eq(:disconfirmed)
     end
 
     it 'does not re-evaluate an already confirmed hypothesis' do
       h = engine.propose(description: 'already confirmed', prior: 0.5)
       h.confirm!
-      engine.evaluate(h.id)
+      engine.evaluate(hypothesis_id: h.id)
       expect(h.status).to eq(:confirmed)
     end
   end

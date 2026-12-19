@@ -17,6 +17,14 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
       expect(result[:error]).to eq(:invalid_mode)
     end
 
+    it 'rejects malformed claim or confidence values without storing a guess' do
+      [Float::NAN, 1.01, '0.5', true].each do |value|
+        expect(client.predict(mode: :boundary_testing, confidence: value)).to include(error: :invalid_confidence)
+      end
+      expect(client.predict(mode: :boundary_testing, context: { prediction_claim: 'text' })).to include(error: :invalid_context)
+      expect(client.pending_predictions[:count]).to eq(0)
+    end
+
     it 'marks actionable predictions above confidence threshold' do
       result = client.predict(mode: :fault_localization, confidence: 0.9)
       expect(result[:actionable]).to be true
@@ -44,6 +52,46 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
     it 'returns not_found for missing prediction' do
       result = client.resolve_prediction(prediction_id: 'nonexistent', outcome: :correct)
       expect(result[:resolved]).to be false
+    end
+
+    it 'reports an optional memory outage without recording its private message' do
+      stub_const('Legion::Extensions::Agentic::Memory::Trace::Runners::Traces', Module.new do
+        def store_trace(**)
+          error = IOError.new('private payload')
+          error.instance_variable_set(:@data, 'private record')
+          error.set_backtrace(['private/location.rb:42'])
+          raise error, cause: RuntimeError.new('private cause')
+        end
+      end)
+      expect(client).to receive(:handle_exception).with(an_instance_of(IOError), level: :warn, operation: :prediction_outcome_trace) do |error|
+        expect(error.message).not_to include('private payload')
+        expect(error.cause).to be_nil
+        expect(error.instance_variables).to be_empty
+        expect(error.backtrace).not_to be_empty
+        expect(error.backtrace).to all(start_with('prediction.rb:'))
+      end
+      id = client.predict(mode: :functional_mapping)[:prediction_id]
+      expect(client.resolve_prediction(prediction_id: id, outcome: :correct)).to include(resolved: true)
+    end
+
+    it 'surfaces a programming error in the optional memory runner' do
+      stub_const('Legion::Extensions::Agentic::Memory::Trace::Runners::Traces', Module.new do
+        def store_trace(**)
+          raise ArgumentError, 'invalid contract'
+        end
+      end)
+      id = client.predict(mode: :functional_mapping)[:prediction_id]
+      expect { client.resolve_prediction(prediction_id: id, outcome: :incorrect) }.to raise_error(ArgumentError, 'invalid contract')
+    end
+
+    it 'surfaces writes to frozen memory instead of reporting an outage' do
+      stub_const('Legion::Extensions::Agentic::Memory::Trace::Runners::Traces', Module.new do
+        def store_trace(**)
+          raise FrozenError, 'frozen trace'
+        end
+      end)
+      id = client.predict(mode: :functional_mapping)[:prediction_id]
+      expect { client.resolve_prediction(prediction_id: id, outcome: :correct) }.to raise_error(FrozenError, 'frozen trace')
     end
 
     it 'counts a prediction outcome once and preserves the first resolution' do
@@ -83,15 +131,13 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
       client.predict(mode: :fault_localization)
       client.predict(mode: :boundary_testing)
 
-      # Simulate staleness by back-dating created_at beyond the horizon
-      store = client.send(:prediction_store)
-      store.predictions.each_value do |pred|
-        pred[:created_at] = Time.now.utc - pred[:horizon] - 1
-      end
+      allow(Time).to receive(:now).and_return(Time.now.utc + 3601)
 
       result = client.expire_stale_predictions
       expect(result[:expired_count]).to eq(2)
       expect(result[:remaining_pending]).to eq(0)
+      expect(client.prediction_accuracy[:total_outcomes]).to eq(0)
+      expect(client.expire_stale_predictions[:expired_count]).to eq(0)
     end
 
     it 'preserves predictions that have not exceeded their horizon' do
@@ -103,12 +149,9 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
     end
 
     it 'only expires stale predictions when mixed with fresh ones' do
+      client.predict(mode: :boundary_testing)
+      allow(Time).to receive(:now).and_return(Time.now.utc + 3601)
       client.predict(mode: :fault_localization)
-      stale = client.predict(mode: :boundary_testing)
-
-      store = client.send(:prediction_store)
-      stale_pred = store.predictions[stale[:prediction_id]]
-      stale_pred[:created_at] = Time.now.utc - stale_pred[:horizon] - 1
 
       result = client.expire_stale_predictions
       expect(result[:expired_count]).to eq(1)

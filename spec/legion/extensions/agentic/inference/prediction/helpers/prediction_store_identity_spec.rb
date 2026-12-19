@@ -17,19 +17,19 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Pred
 
   describe 'identity isolation — reads for X never see Y data' do
     it 'stores predictions under the correct identity' do
-      id_x = store_x.store(basic_prediction.dup)
-      expect(store_x.get(id_x)).not_to be_nil
-      expect(store_y.get(id_x)).to be_nil
+      id_x = store_x.write_prediction(prediction: basic_prediction.dup)
+      expect(store_x.prediction(prediction_id: id_x)).not_to be_nil
+      expect(store_y.prediction(prediction_id: id_x)).to be_nil
     end
 
     it 'X accuracy is independent of Y outcomes' do
       3.times do
-        id = store_x.store(basic_prediction.dup)
-        store_x.resolve(id, outcome: :correct)
+        id = store_x.write_prediction(prediction: basic_prediction.dup)
+        store_x.resolve(prediction_id: id, outcome: :correct)
       end
       3.times do
-        id = store_y.store(basic_prediction.dup)
-        store_y.resolve(id, outcome: :incorrect)
+        id = store_y.write_prediction(prediction: basic_prediction.dup)
+        store_y.resolve(prediction_id: id, outcome: :incorrect)
       end
 
       expect(store_x.accuracy).to eq(1.0)
@@ -37,17 +37,17 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Pred
     end
 
     it 'X pending predictions do not include Y predictions' do
-      store_x.store(basic_prediction.dup)
-      id_y = store_y.store(basic_prediction.dup)
-      store_y.resolve(id_y, outcome: :correct)
+      store_x.write_prediction(prediction: basic_prediction.dup)
+      id_y = store_y.write_prediction(prediction: basic_prediction.dup)
+      store_y.resolve(prediction_id: id_y, outcome: :correct)
 
       expect(store_x.pending.size).to eq(1)
       expect(store_y.pending.size).to eq(0)
     end
 
     it 'X count is independent of Y count' do
-      3.times { store_x.store(basic_prediction.dup) }
-      5.times { store_y.store(basic_prediction.dup) }
+      3.times { store_x.write_prediction(prediction: basic_prediction.dup) }
+      5.times { store_y.write_prediction(prediction: basic_prediction.dup) }
 
       expect(store_x.count).to eq(3)
       expect(store_y.count).to eq(5)
@@ -62,23 +62,23 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Pred
 
   describe '#erase_partner!' do
     it 'removes all predictions for the identity' do
-      3.times { store_x.store(basic_prediction.dup) }
+      3.times { store_x.write_prediction(prediction: basic_prediction.dup) }
       store_x.erase_partner!(identity: 'partner-X')
       expect(store_x.count).to eq(0)
     end
 
     it 'removes all outcomes for the identity' do
-      id = store_x.store(basic_prediction.dup)
-      store_x.resolve(id, outcome: :correct)
+      id = store_x.write_prediction(prediction: basic_prediction.dup)
+      store_x.resolve(prediction_id: id, outcome: :correct)
       store_x.erase_partner!(identity: 'partner-X')
       expect(store_x.outcomes).to be_empty
     end
 
     it 'does not touch a different identity store' do
-      id_x = store_x.store(basic_prediction.dup)
-      store_x.resolve(id_x, outcome: :correct)
+      id_x = store_x.write_prediction(prediction: basic_prediction.dup)
+      store_x.resolve(prediction_id: id_x, outcome: :correct)
 
-      3.times { store_y.store(basic_prediction.dup) }
+      3.times { store_y.write_prediction(prediction: basic_prediction.dup) }
       store_x.erase_partner!(identity: 'partner-X')
 
       expect(store_y.count).to eq(3)

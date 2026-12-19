@@ -11,15 +11,11 @@ module Legion
       module Inference
         module HypothesisTesting
           class Client
-            include Runners::HypothesisTesting
+            include Legion::Extensions::Agentic::Inference::HypothesisTesting::Runners::HypothesisTesting
 
             def initialize(**)
-              @hypothesis_engine = Helpers::HypothesisEngine.new
+              @hypothesis_engines = {}
             end
-
-            private
-
-            attr_reader :hypothesis_engine
           end
         end
       end

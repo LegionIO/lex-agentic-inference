@@ -16,8 +16,12 @@ module Legion
 
               module_function
 
-              def valid_mode?(mode)
+              def valid_mode?(mode:, **)
                 REASONING_MODES.include?(mode)
+              end
+
+              def valid_confidence?(value:, **)
+                value.nil? || (value.is_a?(Numeric) && value.real? && value.finite? && value.between?(0, 1))
               end
             end
           end

@@ -78,40 +78,40 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Mode
 
   describe '.valid_mode?' do
     it 'returns true for fault_localization' do
-      expect(described_class.valid_mode?(:fault_localization)).to be true
+      expect(described_class.valid_mode?(mode: :fault_localization)).to be true
     end
 
     it 'returns true for functional_mapping' do
-      expect(described_class.valid_mode?(:functional_mapping)).to be true
+      expect(described_class.valid_mode?(mode: :functional_mapping)).to be true
     end
 
     it 'returns true for boundary_testing' do
-      expect(described_class.valid_mode?(:boundary_testing)).to be true
+      expect(described_class.valid_mode?(mode: :boundary_testing)).to be true
     end
 
     it 'returns true for counterfactual' do
-      expect(described_class.valid_mode?(:counterfactual)).to be true
+      expect(described_class.valid_mode?(mode: :counterfactual)).to be true
     end
 
     it 'returns false for an unknown mode symbol' do
-      expect(described_class.valid_mode?(:neural_network)).to be false
+      expect(described_class.valid_mode?(mode: :neural_network)).to be false
     end
 
     it 'returns false for a string form of a valid mode' do
-      expect(described_class.valid_mode?('fault_localization')).to be false
+      expect(described_class.valid_mode?(mode: 'fault_localization')).to be false
     end
 
     it 'returns false for nil' do
-      expect(described_class.valid_mode?(nil)).to be false
+      expect(described_class.valid_mode?(mode: nil)).to be false
     end
 
     it 'returns false for an integer' do
-      expect(described_class.valid_mode?(42)).to be false
+      expect(described_class.valid_mode?(mode: 42)).to be false
     end
 
     it 'returns true for all REASONING_MODES members' do
       described_class::REASONING_MODES.each do |mode|
-        expect(described_class.valid_mode?(mode)).to be true
+        expect(described_class.valid_mode?(mode: mode)).to be true
       end
     end
   end

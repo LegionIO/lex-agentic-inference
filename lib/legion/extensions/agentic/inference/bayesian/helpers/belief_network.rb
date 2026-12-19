@@ -64,15 +64,21 @@ module Legion
                 subset.to_h { |b| [b.id, b.posterior / total] }
               end
 
-              def information_gain(belief_id:, likelihood:)
+              def information_gain(belief_id:, likelihood:, **)
                 belief = @beliefs[belief_id]
                 return 0.0 unless belief
 
                 prior_p = belief.posterior
-                clamped = likelihood.clamp(Constants::LIKELIHOOD_FLOOR, Constants::LIKELIHOOD_CEILING)
+                clamped = likelihood.clamp(
+                  Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::LIKELIHOOD_FLOOR,
+                  Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::LIKELIHOOD_CEILING
+                )
                 marginal = (clamped * prior_p) + ((1.0 - clamped) * (1.0 - prior_p))
                 post_p = (clamped * prior_p) / marginal
-                post_p = post_p.clamp(Constants::PRIOR_FLOOR, Constants::PRIOR_CEILING)
+                post_p = post_p.clamp(
+                  Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::PRIOR_FLOOR,
+                  Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::PRIOR_CEILING
+                )
 
                 kl_divergence(prior_p, post_p)
               end

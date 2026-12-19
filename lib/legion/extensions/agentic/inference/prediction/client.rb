@@ -10,10 +10,10 @@ module Legion
       module Inference
         module Prediction
           class Client
-            include Runners::Prediction
+            include Legion::Extensions::Agentic::Inference::Prediction::Runners::Prediction
 
             def initialize(prediction_stores: nil, **)
-              @prediction_stores = prediction_stores
+              @prediction_stores = prediction_stores || {}
             end
           end
         end

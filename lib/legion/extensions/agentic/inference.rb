@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'inference/version'
+require 'legion/extensions/agentic/inference/forecast_evaluation'
 require_relative 'inference/coherence'
 require_relative 'inference/debugging'
 require_relative 'inference/horizon'
@@ -35,21 +36,12 @@ module Legion
       module Inference
         extend Legion::Extensions::Core if Legion::Extensions.const_defined? :Core, false
 
-        def self.remote_invocable?
-          false
-        end
-
-        def self.mcp_tools?
-          false
-        end
-
-        def self.mcp_tools_deferred?
-          false
-        end
-
-        def self.transport_required?
-          false
-        end
+        def self.transport_required? = false
+        def self.skills_required? = false
+        def self.remote_invocable? = false
+        def self.mcp_tools? = false
+        def self.mcp_tools_deferred? = false
+        def self.sticky_tools? = false
       end
     end
   end

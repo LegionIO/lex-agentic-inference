@@ -67,6 +67,39 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Runner
       expect(result[:evidence_count]).to eq(1)
     end
 
+    it 'rejects the replay or contradiction of a receipt while allowing new evidence' do
+      id = proposed[:hypothesis_id]
+      first = client.test_hypothesis(hypothesis_id: id, evidence_strength: 1.0, evidence_id: 'first')
+      expect(client.test_hypothesis(hypothesis_id: id, evidence_strength: 1.0, evidence_id: 'first'))
+        .to include(tested: false, reason: :duplicate_evidence)
+      expect(client.test_hypothesis(hypothesis_id: id, evidence_strength: 1.0, evidence_id: 'first', supporting: false))
+        .to include(tested: false, reason: :duplicate_evidence)
+      expect(client.hypothesis(hypothesis_id: proposed[:hypothesis_id])[:hypothesis])
+        .to include(evidence_count: 1, posterior: first[:posterior])
+      expect(client.test_hypothesis(hypothesis_id: id, evidence_strength: 1.0, supporting: false, evidence_id: 'second'))
+        .to include(tested: true, evidence_count: 2)
+    end
+
+    it 'does not treat a non-boolean signal as a positive grade' do
+      result = client.test_hypothesis(hypothesis_id: proposed[:hypothesis_id], evidence_strength: 1.0, supporting: 'false')
+      expect(result).to include(tested: false, reason: :invalid_evidence)
+    end
+
+    it 'uses one scoped hypothesis and receipt per owner even when a client is reused' do
+      id = client.propose_hypothesis(agent_id: 'instance-A', identity: 'human', description: 'Will ask for proof')[:hypothesis_id]
+      expect(client.hypothesis_report(agent_id: 'instance-B', identity: 'human')[:total]).to eq(0)
+      expect(client.test_hypothesis(agent_id: 'instance-B', identity: 'human', hypothesis_id: id, evidence_strength: 1.0, evidence_id: 'reply'))
+        .to include(reason: :not_found)
+      expect(client.test_hypothesis(agent_id: 'instance-A', identity: 'human', hypothesis_id: id, evidence_strength: 1.0))
+        .to include(reason: :missing_evidence_id)
+      expect(client.test_hypothesis(agent_id: 'instance-A', identity: 'human', hypothesis_id: id, evidence_strength: 1.0, evidence_id: 'reply'))
+        .to include(tested: true)
+      expect(client.erase_partner!(agent_id: 'instance-B', identity: 'human')).to include(count: 0)
+      expect(client.hypothesis(agent_id: 'instance-A', identity: 'human', hypothesis_id: id)).to include(found: true)
+      expect(client.erase_partner!(agent_id: 'instance-A', identity: 'human')).to include(count: 1)
+      expect(client.hypothesis(agent_id: 'instance-A', identity: 'human', hypothesis_id: id)).to include(found: false)
+    end
+
     it 'includes status' do
       result = client.test_hypothesis(hypothesis_id: proposed[:hypothesis_id], evidence_strength: 0.5, supporting: true)
       expect(result.key?(:status)).to be true

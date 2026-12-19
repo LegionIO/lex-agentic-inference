@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.1] - 2026-12-18
+### Added
+- Evaluate prospective follow-up forecasts against independent human observations and the pre-recorded last-choice baseline. Report paired wins and losses, precision, coverage, and withheld-candidate grades separately.
+- Look up a prediction or hypothesis with `prediction(prediction_id:)` or `hypothesis(hypothesis_id:)`. Both original runner names remain available.
+- Scope prediction reads, outcomes, and erasure by agent and person. Restrict accuracy and recent feedback to the requested domain.
+
+### Fixed
+- Keep default prediction registries local to their owning host. Share only by injecting the same `prediction_stores:` map. Never publish scoped outcomes as public memory traces.
+- Resolve a prediction once. Ignore conflicting receipts, stale results, and contradictory comparisons with a declared expectation. Expiration supplies no calibration evidence.
+- Require `legion-logging` 1.5.0 or later. Report outcome storage failures without passing the provider exception or its payload to logging.
+- Surface attempts to modify frozen memory when recording unscoped prediction outcomes.
+- Reject duplicate hypothesis evidence IDs and invalid support values without changing the posterior.
+
 ## [0.2.0] - 2026-10-29
 ### Changed
 - Default prediction clients and runner instances now share process-local state within the same identity partition. Pass `prediction_stores: {}` to a client when independent state ownership is required.

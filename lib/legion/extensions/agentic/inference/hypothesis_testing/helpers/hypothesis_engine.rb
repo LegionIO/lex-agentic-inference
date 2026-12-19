@@ -7,50 +7,55 @@ module Legion
         module HypothesisTesting
           module Helpers
             class HypothesisEngine
-              include Constants
+              include Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants
 
               attr_reader :hypotheses
 
-              def initialize
+              def initialize(**)
                 @hypotheses = {}
+                @evaluation_lock = Mutex.new
               end
 
-              def propose(description:, domain: 'general', prior: Constants::PRIOR_DEFAULT)
-                evict_oldest! if @hypotheses.size >= Constants::MAX_HYPOTHESES
+              def propose(description:, domain: 'general',
+                          prior: Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::PRIOR_DEFAULT, **)
+                evict_oldest! if @hypotheses.size >= Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::MAX_HYPOTHESES
 
-                h = Hypothesis.new(description: description, domain: domain, prior: prior)
+                h = Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Hypothesis.new(description: description, domain: domain, prior: prior)
                 @hypotheses[h.id] = h
                 h
               end
 
-              def test_hypothesis(hypothesis_id:, evidence_strength:, supporting: true)
-                h = @hypotheses[hypothesis_id]
-                return nil unless h
+              def test_hypothesis(hypothesis_id:, evidence_strength:, supporting: true, evidence_id: nil, **)
+                @evaluation_lock.synchronize do
+                  h = @hypotheses[hypothesis_id]
+                  return nil unless h
 
-                h.update_posterior!(evidence_strength: evidence_strength, supporting: supporting)
-                evaluate(hypothesis_id)
-                h
+                  result = h.update_posterior!(evidence_strength: evidence_strength, supporting: supporting, evidence_id: evidence_id)
+                  return result if result.is_a?(Symbol)
+
+                  evaluate(hypothesis_id: hypothesis_id)
+                end
               end
 
-              def evaluate(hypothesis_id)
+              def evaluate(hypothesis_id:, **)
                 h = @hypotheses[hypothesis_id]
                 return nil unless h
                 return h if %i[confirmed disconfirmed].include?(h.status)
 
-                if h.posterior >= Constants::CONFIRMATION_THRESHOLD
+                if h.posterior >= Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::CONFIRMATION_THRESHOLD
                   h.confirm!
-                elsif h.posterior <= Constants::DISCONFIRMATION_THRESHOLD
+                elsif h.posterior <= Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::DISCONFIRMATION_THRESHOLD
                   h.disconfirm!
                 else
                   h
                 end
               end
 
-              def competing_hypotheses(domain:)
+              def competing_hypotheses(domain:, **)
                 @hypotheses.values.select { |h| h.domain == domain }
               end
 
-              def most_confident(limit: 5)
+              def most_confident(limit: 5, **)
                 @hypotheses.values
                            .sort_by { |h| -h.posterior }
                            .first(limit)

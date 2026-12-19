@@ -5,7 +5,7 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 ## Overview
 
 **Gem**: `lex-agentic-inference`
-**Version**: 0.2.0
+**Version**: 0.2.1
 **Namespace**: `Legion::Extensions::Agentic::Inference`
 
 ## Sub-Modules
@@ -62,27 +62,60 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 gem 'lex-agentic-inference'
 ```
 
-## Prediction state ownership
+## Evaluating the next human request
 
-Default `Prediction::Client` objects and prediction runners share a process-local
-store for each `identity:`. Use the same verified identity for prediction,
-lookup, resolution, and erasure. Omitting identity selects the shared unscoped
-partition; it is not a substitute for principal attribution.
+GAIA records the forecast and its comparison baseline **before** a human follows up. The evaluator consumes a bounded chronological history for one relationship and task, without loading actors or retaining state.
 
-For an independent standalone client, pass `prediction_stores: {}` to
-`Legion::Extensions::Agentic::Inference::Prediction::Client.new`. That client's
-stores are not visible to default runtime runners.
+```ruby
+require 'legion/extensions/agentic/inference/forecast_evaluation'
 
-Only the first resolution of a pending prediction is accepted. Repeated or
-conflicting feedback returns `resolved: false, reason: :already_resolved`;
-unknown IDs in the selected partition return `reason: :not_found`. These
-stores are not durable across process restarts.
+grades = Legion::Extensions::Agentic::Inference.evaluate_forecasts(
+  task: 'release_review',
+  episodes: [
+    { id: 'question-42', conversation: 'thread-9', task: 'release_review', source: 'human',
+      forecast_id: 'turn-41', at: 100, observed_at: 160, evidence_ids: ['question-30'],
+      predicted: 'rollback', baseline: 'upgrade', follow_up: 'rollback' }
+  ]
+)
+grades.values_at(:samples, :hits, :wins) # => [1, 1, 1]
+```
+
+Use one observation per conversation and unique event IDs. When working with mixed owners, supply both `identity:` and `agent_id:` on the call and rows. Do not pass message content. At most 256 episodes are accepted. The one-hour observation window excludes expired guesses. The caller owns durable storage, provenance and removal of withdrawn evidence.
+
+Precision uses only issued forecasts. Coverage uses all observed opportunities, including abstentions. Baseline comparisons and lift use only opportunities on which both methods forecast. Missing denominators yield `nil`. A withheld `candidate` receives a separate diagnostic grade without changing the official results. Legacy rows without anchor metadata can contribute historical precision but cannot invent baseline comparisons.
+
+## Prediction ownership
+
+Starting in 0.2.1, each client or runner host owns its in-memory prediction registry.
+Default clients no longer share a process-wide partition as they did in 0.2.0.
+To let cooperating clients see the same predictions, inject the same map when you create them.
+
+```ruby
+require 'legion/extensions/agentic/inference/prediction/client'
+
+stores = {}
+writer = Legion::Extensions::Agentic::Inference::Prediction::Client.new(prediction_stores: stores)
+reader = Legion::Extensions::Agentic::Inference::Prediction::Client.new(prediction_stores: stores)
+scope = { agent_id: 'reviewer', identity: 'reader' }
+id = writer.predict(mode: :functional_mapping, domain: 'review', **scope).fetch(:prediction_id)
+reader.resolve_prediction(prediction_id: id, outcome: :correct, **scope)
+writer.prediction_accuracy(domain: 'review', **scope) # => { accuracy: 1.0, total_outcomes: 1 }
+```
+
+Supply the same verified `agent_id:` and `identity:` for lookup, resolution and erasure.
+Omitting both selects the registry's unscoped partition. Registries last only for the process lifetime.
+
+Only the first resolution of a pending prediction counts. Repeated or conflicting feedback
+returns `resolved: false, reason: :already_resolved`. Lookup accepts both `prediction` and
+`get_prediction`. Resolving an unknown ID in the selected partition returns `reason: :not_found`.
+Use `domain:` to restrict accuracy and recent feedback to one task. The registry keeps the last
+500 observed outcomes. Expired predictions contribute no grades.
 
 ## Development
 
 ```bash
 bundle install
-bundle exec rspec        # 2293 examples, 0 failures
+bundle exec rspec
 bundle exec rubocop      # 0 offenses
 ```
 
