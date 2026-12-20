@@ -9,6 +9,9 @@
 - Scope prediction reads, outcomes, and erasure by agent and person. Restrict accuracy and recent feedback to the requested domain.
 
 ### Fixed
+- Initialize each prediction runner host's registry once, including hosts that skip the client constructor.
+- Serialize hypothesis eviction, updates and reporting per engine. Return detached runner values and collection snapshots, and calculate confirmation rates from one status count.
+- Flag incomplete or invalid forecast ownership with `:invalid_scope` so callers can distinguish it from a valid history without evidence.
 - Keep the original prediction lifetime across settings changes and preserve the domain and confidence of retained grades when a smaller registry evicts their predictions.
 - Synchronize hypothesis registry access from the first call on each runner host, including hosts created without a client constructor.
 - Keep default prediction registries local to their owning host. Share only by injecting the same `prediction_stores:` map. Never publish scoped outcomes as public memory traces.

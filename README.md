@@ -82,6 +82,8 @@ grades.values_at(:samples, :hits, :wins) # => [1, 1, 1]
 
 Use one observation per conversation and unique event IDs. When working with mixed owners, supply both `identity:` and `agent_id:` on the call and rows. Do not pass message content. The caller owns durable storage, provenance, expiry at issuance and removal of withdrawn evidence.
 
+Omit both owner fields for unscoped rows. A partial scope or a blank or non-string owner returns `status: :invalid_input` and `error: :invalid_scope` with zero samples. A valid scope without eligible forecasts returns `status: :insufficient_evidence`.
+
 Precision uses only issued forecasts. Coverage uses all observed opportunities, including abstentions. Baseline comparisons and lift use only opportunities on which both methods forecast. Missing denominators yield `nil`. A withheld `candidate` receives a separate diagnostic grade without changing the official results. Legacy rows without anchor metadata can contribute historical precision but cannot invent baseline comparisons.
 
 ## Inference settings
@@ -149,6 +151,8 @@ writer.prediction_accuracy(domain: 'review', **scope) # => { accuracy: 1.0, tota
 
 Supply the same verified `agent_id:` and `identity:` for lookup, resolution and erasure.
 Omitting both selects the registry's unscoped partition. Registries last only for the process lifetime.
+
+Concurrent first calls on a runner host share its prediction registry. Hypothesis proposals and evidence updates serialize with reports for that owner. Runner responses and helper collection reads are snapshots. The object returned by the engine's `propose` method remains a live handle for callers that update it directly.
 
 Only the first resolution of a pending prediction counts. Repeated or conflicting feedback
 returns `resolved: false, reason: :already_resolved`. Lookup accepts both `prediction` and

@@ -16,6 +16,11 @@ module Legion
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
+              # A runner host can skip Client#initialize. Publish a single host-local
+              # registry before PredictionStore takes its own per-key lookup lock.
+              STORE_REGISTRY_LOCK = Mutex.new
+              private_constant :STORE_REGISTRY_LOCK
+
               def predict(mode:, context: {}, confidence: nil, description: nil, identity: nil, agent_id: nil, domain: nil, **)
                 unless Legion::Extensions::Agentic::Inference::Prediction::Helpers::Modes.valid_mode?(mode: mode)
                   return { error: :invalid_mode, valid_modes: Legion::Extensions::Agentic::Inference::Prediction::Helpers::Modes::REASONING_MODES }
@@ -98,9 +103,9 @@ module Legion
               end
 
               def prediction_store(identity: nil, agent_id: nil, **)
-                @prediction_stores ||= {}
+                stores = STORE_REGISTRY_LOCK.synchronize { @prediction_stores ||= {} }
                 Legion::Extensions::Agentic::Inference::Prediction::Helpers::PredictionStore.for_identity(
-                  agent_id: agent_id, identity: identity, prediction_stores: @prediction_stores
+                  agent_id: agent_id, identity: identity, prediction_stores: stores
                 )
               end
 

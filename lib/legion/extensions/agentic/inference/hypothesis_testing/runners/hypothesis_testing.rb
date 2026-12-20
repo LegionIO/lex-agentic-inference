@@ -22,64 +22,43 @@ module Legion
 
               def propose_hypothesis(description:, domain: 'general', identity: nil, agent_id: nil, prior: nil, **)
                 engine = hypothesis_engine(identity: identity, agent_id: agent_id)
-                h = engine.propose(description: description, domain: domain, prior: prior)
-                log.debug "[hypothesis_testing] proposed id=#{h.id[0..7]} prior=#{h.prior}"
-                {
-                  hypothesis_id:    h.id,
-                  description:      h.description,
-                  domain:           h.domain,
-                  prior:            h.prior,
-                  posterior:        h.posterior,
-                  status:           h.status,
-                  confidence_label: h.confidence_label
-                }
+                row = engine.propose(description: description, domain: domain, prior: prior, snapshot: true)
+                log.debug "[hypothesis_testing] proposed id=#{row[:id][0..7]} prior=#{row[:prior]}"
+                row.slice(:description, :domain, :prior, :posterior, :status, :confidence_label).merge(hypothesis_id: row[:id])
               end
 
               def test_hypothesis(hypothesis_id:, evidence_strength:, supporting: true, evidence_id: nil, identity: nil, agent_id: nil, **)
                 return { tested: false, reason: :missing_evidence_id } if (agent_id || identity) && evidence_id.nil?
 
-                h = hypothesis_engine(identity: identity, agent_id: agent_id).test_hypothesis(
+                row = hypothesis_engine(identity: identity, agent_id: agent_id).test_hypothesis(
                   hypothesis_id:     hypothesis_id,
                   evidence_id:       evidence_id,
                   evidence_strength: evidence_strength,
-                  supporting:        supporting
+                  supporting:        supporting,
+                  snapshot:          true
                 )
-                return { tested: false, reason: h } if h.is_a?(Symbol)
+                return { tested: false, reason: row } if row.is_a?(Symbol)
 
-                unless h
+                unless row
                   log.debug '[hypothesis_testing] test failed: hypothesis not found'
                   return { tested: false, reason: :not_found }
                 end
 
                 log.info "[hypothesis_testing] tested #{hypothesis_id[0..7]} " \
                          "supporting=#{supporting} strength=#{evidence_strength} " \
-                         "posterior=#{h.posterior.round(4)} status=#{h.status}"
-                {
-                  tested:           true,
-                  hypothesis_id:    h.id,
-                  posterior:        h.posterior,
-                  evidence_count:   h.evidence_count,
-                  status:           h.status,
-                  confidence_label: h.confidence_label
-                }
+                         "posterior=#{row[:posterior].round(4)} status=#{row[:status]}"
+                row.slice(:posterior, :evidence_count, :status, :confidence_label).merge(tested: true, hypothesis_id: row[:id])
               end
 
               def evaluate_hypothesis(hypothesis_id:, identity: nil, agent_id: nil, **)
-                h = hypothesis_engine(identity: identity, agent_id: agent_id).evaluate(hypothesis_id: hypothesis_id)
-                unless h
+                row = hypothesis_engine(identity: identity, agent_id: agent_id).evaluate(hypothesis_id: hypothesis_id, snapshot: true)
+                unless row
                   log.debug '[hypothesis_testing] evaluate failed: hypothesis not found'
                   return { found: false }
                 end
 
-                log.debug "[hypothesis_testing] evaluated #{hypothesis_id[0..7]} status=#{h.status}"
-                {
-                  found:            true,
-                  hypothesis_id:    h.id,
-                  status:           h.status,
-                  posterior:        h.posterior,
-                  confidence_label: h.confidence_label,
-                  evidence_count:   h.evidence_count
-                }
+                log.debug "[hypothesis_testing] evaluated #{hypothesis_id[0..7]} status=#{row[:status]}"
+                row.slice(:status, :posterior, :confidence_label, :evidence_count).merge(found: true, hypothesis_id: row[:id])
               end
 
               def competing_hypotheses(domain:, identity: nil, agent_id: nil, **)
@@ -109,10 +88,10 @@ module Legion
               end
 
               def hypothesis(hypothesis_id:, identity: nil, agent_id: nil, **)
-                h = hypothesis_engine(identity: identity, agent_id: agent_id).hypotheses[hypothesis_id]
-                return { found: false } unless h
+                row = hypothesis_engine(identity: identity, agent_id: agent_id).hypothesis(hypothesis_id: hypothesis_id)
+                return { found: false } unless row
 
-                { found: true, hypothesis: h.to_h }
+                { found: true, hypothesis: row }
               end
 
               alias get_hypothesis hypothesis
@@ -120,7 +99,7 @@ module Legion
               def erase_partner!(identity:, agent_id: nil, **)
                 key = hypothesis_key(identity: identity, agent_id: agent_id)
                 removed = ENGINE_REGISTRY_LOCK.synchronize { @hypothesis_engines&.delete(key) }
-                { erased: true, count: removed ? removed.hypotheses.size : 0 }
+                { erased: true, count: removed ? removed.size : 0 }
               end
 
               private

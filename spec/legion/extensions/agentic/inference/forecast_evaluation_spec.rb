@@ -92,6 +92,16 @@ RSpec.describe Legion::Extensions::Agentic::Inference, '.evaluate_forecasts' do
                                                                             samples: 1, coverage: 0.0, abstained: 1)
   end
 
+  it 'distinguishes incomplete or blank ownership from a valid scope without evidence' do
+    owner = { agent_id: 'agent', identity: 'person' }
+    rows = [episode(number: 1, **owner)]
+    [owner.slice(:identity), owner.slice(:agent_id), owner.merge(identity: ' '), owner.merge(agent_id: 7)].each do |scope|
+      expect(evaluate(rows: rows, **scope)).to include(status: :invalid_input, error: :invalid_scope, samples: 0, grades: [])
+    end
+    expect(evaluate(rows: [], **owner)).to include(status: :insufficient_evidence, samples: 0)
+    expect(evaluate(rows: rows, **owner)).to include(status: :evaluated, samples: 1)
+  end
+
   it 'requires exact ownership if rows are not already pre-scoped and never mutates the caller' do
     rows = [episode(number: 1, agent_id: 'a', identity: 'user'), episode(number: 2, agent_id: 'b', identity: 'user'),
             episode(number: 3, agent_id: 'a', identity: 'User')]

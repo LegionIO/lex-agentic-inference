@@ -7,6 +7,67 @@ require 'legion/extensions/agentic/inference/hypothesis_testing/helpers/hypothes
 RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::HypothesisEngine do
   subject(:engine) { described_class.new }
 
+  it 'keeps a single consistent snapshot while proposals compete for the final slot' do
+    owner = engine
+    settings = { extensions: { agentic: { inference: { hypothesis_testing: { max_hypotheses: 1 } } } } }
+    owner.propose(description: 'original')
+    ready = Queue.new
+    start = Queue.new
+    jobs = Array.new(8) do |index|
+      Thread.new do
+        Legion::Settings.with_overlay(**settings) do
+          ready << true
+          start.pop
+          owner.propose(description: "entry #{index}")
+          owner.hypothesis_report
+        end
+      end
+    end
+    jobs.size.times { ready.pop }
+    start.close
+    reports = jobs.map(&:value)
+    expect(reports.map { |entry| entry[:total] }).to all(eq(1))
+    expect(owner.hypotheses.size).to eq(1)
+  end
+
+  it 'derives all report counts from the same captured state' do
+    engine.propose(description: 'first', prior: 0.9).confirm!
+    second = engine.propose(description: 'second', prior: 0.9)
+    before = engine.hypothesis_report
+    engine.evaluate(hypothesis_id: second.id)
+    expect(before).to include(total: 2, by_status: { confirmed: 1, proposed: 1 }, confirmation_rate: 1.0)
+    expect(before[:most_confident].map { |row| row[:status] }).to contain_exactly(:confirmed, :proposed)
+    expect(engine.hypothesis_report).to include(total: 2, by_status: { confirmed: 2 }, confirmation_rate: 1.0)
+  end
+
+  it 'does not expose the engine registry through the reader' do
+    id = engine.propose(description: 'retained').id
+    entries = engine.hypotheses
+    entries.clear
+    expect(engine.hypotheses.keys).to eq([id])
+  end
+
+  it 'isolates nested descriptions from both the caller and returned snapshots' do
+    description = { observations: [+'first'] }
+    live = engine.propose(description: description)
+    description[:observations].first.replace('changed')
+    engine.hypotheses.fetch(live.id).description[:observations].first.replace('edited')
+    engine.hypothesis_report[:most_confident].first[:description][:observations].clear
+    expect(live.description).to eq(observations: ['first'])
+  end
+
+  it 'isolates evidence receipts and verdicts on every collection snapshot' do
+    live = engine.propose(description: 'retained')
+    snapshots = [engine.hypotheses.fetch(live.id), engine.competing_hypotheses(domain: 'general').first, engine.most_confident.first]
+    snapshots.each do |snapshot|
+      expect(snapshot.update_posterior!(evidence_strength: 0.1, evidence_id: 'review')).to equal(snapshot)
+      snapshot.confirm!
+    end
+    expect(live.to_h).to include(status: :proposed, evidence_count: 0)
+    expect(engine.test_hypothesis(hypothesis_id: live.id, evidence_strength: 0.1, evidence_id: 'review')).to equal(live)
+    expect(live.evidence_count).to eq(1)
+  end
+
   describe '#propose' do
     it 'returns a Hypothesis object' do
       h = engine.propose(description: 'test', domain: 'logic')
@@ -15,7 +76,11 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helper
 
     it 'stores the hypothesis' do
       h = engine.propose(description: 'stored')
-      expect(engine.hypotheses[h.id]).to eq(h)
+      snapshot = engine.hypotheses.fetch(h.id)
+      expect(snapshot.to_h).to eq(h.to_h)
+      expect(snapshot).not_to equal(h)
+      snapshot.confirm!
+      expect(h.status).to eq(:proposed)
     end
 
     it 'assigns the given domain' do

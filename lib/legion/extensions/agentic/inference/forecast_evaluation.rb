@@ -18,7 +18,8 @@ module Legion
           def evaluate_forecasts(task:, episodes:, agent_id: nil, identity: nil, **)
             limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.limits
             scope = { agent_id: agent_id, identity: identity }.compact
-            return summary([]) unless valid_input?(task, episodes, scope, limits[:max_episodes])
+            return summary([]).merge(status: :invalid_input, error: :invalid_scope) unless valid_scope?(scope)
+            return summary([]) unless episodes.is_a?(Array) && episodes.size <= limits[:max_episodes] && label?(task)
 
             rows = episodes.filter_map { |input| observation(input, task.to_s, scope, limits[:horizon_seconds]) }
             grades = independent(rows).map { |row| grade(row) }
@@ -27,9 +28,7 @@ module Legion
 
           private
 
-          def valid_input?(task, episodes, scope, max_episodes)
-            return false unless episodes.is_a?(Array) && episodes.size <= max_episodes && label?(task)
-
+          def valid_scope?(scope)
             scope.empty? || (scope.size == 2 && scope.values.all? { |key| key.is_a?(String) && !key.strip.empty? })
           end
 

@@ -76,6 +76,27 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
   end
 
   describe 'isolated agent histories' do
+    it 'retains every concurrent first prediction on a host with no client constructor' do
+      host = Object.new.extend(described_class)
+      scope = { agent_id: 'agent', identity: 'reader' }
+      ready = Queue.new
+      start = Queue.new
+      jobs = Array.new(8) do
+        Thread.new do
+          ready << true
+          start.pop
+          host.predict(mode: :functional_mapping, **scope).fetch(:prediction_id)
+        end
+      end
+      jobs.size.times { ready.pop }
+      start.close
+      ids = jobs.map(&:value)
+
+      expect(host.pending_predictions(**scope)[:predictions].map { |row| row[:prediction_id] }).to match_array(ids)
+      expect(host.erase_partner!(**scope)).to include(predictions_erased: ids.size)
+      expect(host.pending_predictions(**scope)).to include(count: 0)
+    end
+
     it 'keeps separate default clients isolated for the same scoped and unscoped owner' do
       producer = Legion::Extensions::Agentic::Inference::Prediction::Client.new
       reader = Legion::Extensions::Agentic::Inference::Prediction::Client.new

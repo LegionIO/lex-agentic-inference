@@ -5,6 +5,47 @@ require 'legion/extensions/agentic/inference/hypothesis_testing/client'
 RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Runners::HypothesisTesting do
   let(:client) { Legion::Extensions::Agentic::Inference::HypothesisTesting::Client.new }
 
+  it 'keeps the stored ID, description, domain and timestamp separate from inputs and runner results' do
+    description = +'first'
+    domain = +'review'
+    proposal = client.propose_hypothesis(description: description, domain: domain)
+    id = proposal.fetch(:hypothesis_id).dup
+    description.replace('other')
+    domain.replace('elsewhere')
+    proposal[:hypothesis_id].replace('external')
+    proposal[:description].replace('updated')
+    proposal[:domain].replace('private')
+
+    original = client.hypothesis(hypothesis_id: id).fetch(:hypothesis)
+    expect(original).to include(id: id, description: 'first', domain: 'review')
+    rows = [original, client.most_confident_hypotheses[:hypotheses].first,
+            client.competing_hypotheses(domain: 'review')[:hypotheses].first, client.hypothesis_report[:most_confident].first]
+    rows.each do |row|
+      row[:description].replace('altered')
+      row[:domain].replace('modified')
+      row[:id].replace('alias')
+      row[:created_at].localtime('+03:00')
+    end
+    fresh = client.get_hypothesis(hypothesis_id: id).fetch(:hypothesis)
+    expect(fresh).to include(id: id, description: 'first', domain: 'review')
+    expect(fresh[:created_at]).to be_utc
+    expect(client.hypothesis(hypothesis_id: 'alias')).to eq(found: false)
+  end
+
+  it 'returns a single consistent evidence count per accepted concurrent receipt' do
+    scope = { agent_id: 'agent', identity: 'reader' }
+    id = client.propose_hypothesis(description: 'test', **scope).fetch(:hypothesis_id)
+    results = Array.new(12) do |index|
+      Thread.new do
+        client.test_hypothesis(hypothesis_id: id, evidence_id: "receipt-#{index}", evidence_strength: 0.01, **scope)
+      end
+    end.map(&:value)
+    expect(results.map { |result| result[:evidence_count] }).to match_array((1..12).to_a)
+    results.first[:hypothesis_id].replace('changed')
+    client.evaluate_hypothesis(hypothesis_id: id, **scope)[:hypothesis_id].replace('changed')
+    expect(client.hypothesis(hypothesis_id: id, **scope).fetch(:hypothesis)).to include(id: id, evidence_count: 12)
+  end
+
   describe '#propose_hypothesis' do
     it 'respects live capacity and separate ranking and report limits on an existing runner' do
       5.times { |index| client.propose_hypothesis(description: "h#{index}") }
