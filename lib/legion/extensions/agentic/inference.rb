@@ -1,35 +1,35 @@
 # frozen_string_literal: true
 
-require_relative 'inference/version'
+require 'legion/extensions/agentic/inference/version'
 require 'legion/extensions/agentic/inference/settings'
 require 'legion/extensions/agentic/inference/forecast_evaluation'
-require_relative 'inference/coherence'
-require_relative 'inference/debugging'
-require_relative 'inference/horizon'
-require_relative 'inference/gravity'
-require_relative 'inference/momentum'
-require_relative 'inference/abductive'
-require_relative 'inference/analogical'
-require_relative 'inference/argument_mapping'
-require_relative 'inference/bayesian'
-require_relative 'inference/belief_revision'
-require_relative 'inference/causal_attribution'
-require_relative 'inference/causal_reasoning'
-require_relative 'inference/counterfactual'
-require_relative 'inference/hypothesis_testing'
-require_relative 'inference/prediction'
-require_relative 'inference/predictive_coding'
-require_relative 'inference/predictive_processing'
-require_relative 'inference/free_energy'
-require_relative 'inference/intuition'
-require_relative 'inference/schema'
-require_relative 'inference/expectation_violation'
-require_relative 'inference/uncertainty_tolerance'
-require_relative 'inference/reality_testing'
-require_relative 'inference/affordance'
-require_relative 'inference/enactive_cognition'
-require_relative 'inference/perceptual_inference'
-require_relative 'inference/magnet'
+require 'legion/extensions/agentic/inference/coherence'
+require 'legion/extensions/agentic/inference/debugging'
+require 'legion/extensions/agentic/inference/horizon'
+require 'legion/extensions/agentic/inference/gravity'
+require 'legion/extensions/agentic/inference/momentum'
+require 'legion/extensions/agentic/inference/abductive'
+require 'legion/extensions/agentic/inference/analogical'
+require 'legion/extensions/agentic/inference/argument_mapping'
+require 'legion/extensions/agentic/inference/bayesian'
+require 'legion/extensions/agentic/inference/belief_revision'
+require 'legion/extensions/agentic/inference/causal_attribution'
+require 'legion/extensions/agentic/inference/causal_reasoning'
+require 'legion/extensions/agentic/inference/counterfactual'
+require 'legion/extensions/agentic/inference/hypothesis_testing'
+require 'legion/extensions/agentic/inference/prediction'
+require 'legion/extensions/agentic/inference/predictive_coding'
+require 'legion/extensions/agentic/inference/predictive_processing'
+require 'legion/extensions/agentic/inference/free_energy'
+require 'legion/extensions/agentic/inference/intuition'
+require 'legion/extensions/agentic/inference/schema'
+require 'legion/extensions/agentic/inference/expectation_violation'
+require 'legion/extensions/agentic/inference/uncertainty_tolerance'
+require 'legion/extensions/agentic/inference/reality_testing'
+require 'legion/extensions/agentic/inference/affordance'
+require 'legion/extensions/agentic/inference/enactive_cognition'
+require 'legion/extensions/agentic/inference/perceptual_inference'
+require 'legion/extensions/agentic/inference/magnet'
 
 module Legion
   module Extensions
@@ -37,12 +37,12 @@ module Legion
       module Inference
         extend Legion::Extensions::Core if Legion::Extensions.const_defined? :Core, false
 
-        def self.transport_required? = false
-        def self.skills_required? = false
-        def self.remote_invocable? = false
-        def self.mcp_tools? = false
-        def self.mcp_tools_deferred? = false
-        def self.sticky_tools? = false
+        def self.transport_required?(**) = false
+        def self.skills_required?(**) = false
+        def self.remote_invocable?(**) = false
+        def self.mcp_tools?(**) = false
+        def self.mcp_tools_deferred?(**) = false
+        def self.sticky_tools?(**) = false
       end
     end
   end

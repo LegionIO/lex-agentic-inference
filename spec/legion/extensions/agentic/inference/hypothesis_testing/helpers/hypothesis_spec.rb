@@ -50,6 +50,12 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helper
       h = described_class.new(description: 'low', prior: -0.1)
       expect(h.prior).to eq(0.0)
     end
+
+    it 'rejects invalid explicit priors before the evidence calculation' do
+      [false, '0.4', Float::NAN, Float::INFINITY, Complex(1, 1)].each do |prior|
+        expect { described_class.new(description: 'invalid', prior: prior) }.to raise_error(ArgumentError, /prior/)
+      end
+    end
   end
 
   describe '#update_posterior!' do

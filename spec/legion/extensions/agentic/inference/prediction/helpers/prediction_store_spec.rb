@@ -221,6 +221,7 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Pred
         expect(store.statistics(window: 5)).to eq(accuracy: 0.5, total_outcomes: 2)
         expect(store.recently_resolved.map { |row| row[:outcome] }).to eq([:incorrect])
         expect(store.recently_resolved(limit: 5).size).to eq(2)
+        expect(store.recently_resolved(limit: -1)).to be_empty
         id = store.write_prediction(prediction: basic_prediction.dup)
         store.resolve(prediction_id: id, outcome: :correct)
       end

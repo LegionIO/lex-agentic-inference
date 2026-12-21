@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require 'securerandom'
 require 'legion/logging'
+require 'legion/extensions/agentic/inference/hypothesis_testing/helpers/hypothesis_engine'
 
 module Legion
   module Extensions
@@ -10,14 +10,13 @@ module Legion
         module HypothesisTesting
           module Runners
             module HypothesisTesting
-              # Clients also run without the optional LegionIO extension host.
+              # Standalone clients and GAIA hosts share these operations.
+              extend self
               include Legion::Logging::Helper
-              include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
-                                                          Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               # A runner host can extend this module without calling Client#initialize.
               # Guard lookup and erasure from the first call while keeping registries host-local.
-              ENGINE_REGISTRY_LOCK = Mutex.new
+              ENGINE_REGISTRY_LOCK = Mutex.new.freeze
               private_constant :ENGINE_REGISTRY_LOCK
 
               def propose_hypothesis(description:, domain: 'general', identity: nil, agent_id: nil, prior: nil, **)
@@ -28,7 +27,7 @@ module Legion
               end
 
               def test_hypothesis(hypothesis_id:, evidence_strength:, supporting: true, evidence_id: nil, identity: nil, agent_id: nil, **)
-                return { tested: false, reason: :missing_evidence_id } if (agent_id || identity) && evidence_id.nil?
+                return { tested: false, reason: :missing_evidence_id } if evidence_id.nil? && !(agent_id.nil? && identity.nil?)
 
                 row = hypothesis_engine(identity: identity, agent_id: agent_id).test_hypothesis(
                   hypothesis_id:     hypothesis_id,

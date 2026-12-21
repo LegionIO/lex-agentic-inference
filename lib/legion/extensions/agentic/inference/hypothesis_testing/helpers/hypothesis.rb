@@ -2,7 +2,7 @@
 
 require 'monitor'
 require 'securerandom'
-require 'legion/extensions/agentic/inference/helpers/forecast_settings'
+require 'legion/extensions/agentic/inference/settings'
 require 'legion/extensions/agentic/inference/hypothesis_testing/helpers/constants'
 
 module Legion
@@ -15,7 +15,13 @@ module Legion
               attr_reader :id, :prior, :created_at
 
               def initialize(description:, domain: 'general', prior: nil, lock: ::Monitor.new, **)
-                prior = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:prior_default] if prior.nil?
+                if prior.nil?
+                  config = Legion::Extensions::Agentic::Inference.settings
+                  Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
+                  prior = config[:hypothesis_testing][:prior_default]
+                end
+                raise ArgumentError, 'prior must be finite and real' unless prior.is_a?(Numeric) && prior.real? && prior.finite?
+
                 @lock           = lock
                 @id             = SecureRandom.uuid.freeze
                 @description    = copy(description)
@@ -28,11 +34,11 @@ module Legion
                 @created_at     = Time.now.utc.freeze
               end
 
-              def description = copy(@description)
-              def domain = copy(@domain)
-              def posterior = @lock.synchronize { @posterior }
-              def status = @lock.synchronize { @status }
-              def evidence_count = @lock.synchronize { @evidence_count }
+              def description(**) = copy(@description)
+              def domain(**) = copy(@domain)
+              def posterior(**) = @lock.synchronize { @posterior }
+              def status(**) = @lock.synchronize { @status }
+              def evidence_count(**) = @lock.synchronize { @evidence_count }
 
               def update_posterior!(evidence_strength:, supporting: true, evidence_id: nil, evaluate: false, **)
                 @lock.synchronize do
@@ -48,16 +54,18 @@ module Legion
                 return :duplicate_evidence if @receipts.key?(evidence_id)
                 return :concluded if concluded?
 
-                policy = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
+                limits = config[:hypothesis_testing]
                 unless evidence_id.nil?
                   return :invalid_evidence unless evidence_id.is_a?(String) && evidence_id.bytesize <= 128 && !evidence_id.strip.empty?
-                  return :capacity_reached if @receipts.size >= policy[:max_receipts]
+                  return :capacity_reached if @receipts.size >= limits[:max_receipts]
 
                   @receipts[evidence_id] = true
                 end
 
                 @status = :testing
-                weight = policy[:evidence_weight] * evidence_strength.clamp(0.0, 1.0)
+                weight = limits[:evidence_weight] * evidence_strength.clamp(0.0, 1.0)
 
                 @posterior = if supporting
                                @posterior + (weight * (1.0 - @posterior))
@@ -67,7 +75,7 @@ module Legion
 
                 @posterior = @posterior.clamp(0.0, 1.0).round(10)
                 @evidence_count += 1
-                apply_thresholds(policy: policy) if evaluate
+                apply_thresholds(limits: limits) if evaluate
                 self
               end
               private :apply_evidence
@@ -76,13 +84,17 @@ module Legion
                 @lock.synchronize do
                   return self if concluded?
 
-                  apply_thresholds(policy: Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing)
+                  config = Legion::Extensions::Agentic::Inference.settings
+                  Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
+                  apply_thresholds(limits: config[:hypothesis_testing])
                   self
                 end
               end
 
               def confirm!(**)
-                threshold = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:confirmation_threshold]
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
+                threshold = config[:hypothesis_testing][:confirmation_threshold]
                 @lock.synchronize do
                   @status    = :confirmed
                   @posterior = [@posterior, threshold].max.round(10)
@@ -91,7 +103,9 @@ module Legion
               end
 
               def disconfirm!(**)
-                threshold = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:disconfirmation_threshold]
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
+                threshold = config[:hypothesis_testing][:disconfirmation_threshold]
                 @lock.synchronize do
                   @status    = :disconfirmed
                   @posterior = [@posterior, threshold].min.round(10)
@@ -107,7 +121,7 @@ module Legion
                 'agnostic'
               end
 
-              def to_h
+              def to_h(**)
                 @lock.synchronize do
                   {
                     id:               @id.dup,
@@ -144,9 +158,9 @@ module Legion
               end
 
               # Use the same settings snapshot for the evidence and its verdict.
-              def apply_thresholds(policy:)
-                @status = :confirmed if @posterior >= policy[:confirmation_threshold]
-                @status = :disconfirmed if @posterior <= policy[:disconfirmation_threshold]
+              def apply_thresholds(limits:)
+                @status = :confirmed if @posterior >= limits[:confirmation_threshold]
+                @status = :disconfirmed if @posterior <= limits[:disconfirmation_threshold]
                 @posterior = @posterior.round(10) if concluded?
               end
             end

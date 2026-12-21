@@ -183,6 +183,9 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
 
     it 'does not accept a conflicting exchange or person inside an otherwise valid receipt' do
       id = client.predict(agent_id: 'A', identity: 'person', mode: :functional_mapping, context: { exchange_id: 'request-1' })[:prediction_id]
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :expired,
+                                       actual: { exchange_id: 'unrelated' }))
+        .to include(resolved: false, reason: :scope_mismatch)
       expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct,
                                        actual: { exchange_id: 'unrelated' }))
         .to include(resolved: false, reason: :scope_mismatch)

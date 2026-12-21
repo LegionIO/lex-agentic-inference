@@ -52,7 +52,7 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 | `FreeEnergy::Actor::UpdateFreeEnergy` | Every 30s | Minimizes free energy — updates variational estimates |
 | `Horizon::Actors::Adjust` | interval | Adjusts reasoning horizon bounds |
 | `Momentum::Actor::UpdateCognitiveMomentum` | Every 60s | Decays inference momentum, updates continuation bias |
-| `Prediction::Actors::ExpirePredictions` | Every 300s | Expires stale predictions |
+| `Prediction::Actor::ExpirePredictions` | Every 300s | Calls `expire_stale_predictions` for the runner's unscoped predictions |
 | `PredictiveCoding::Actors::Decay` | interval | Decays precision weights in predictive coding hierarchy |
 | `RealityTesting::Actor::DecayBeliefs` | Every 300s | Decays beliefs that are no longer supported by evidence |
 
@@ -88,7 +88,7 @@ Precision uses only issued forecasts. Coverage uses all observed opportunities, 
 
 ## Inference settings
 
-The settings below live under `extensions.agentic.inference`. Each operation reads the current configuration, including partial overrides. A malformed value raises `ArgumentError` when its section is read.
+The settings below live under `extensions.agentic.inference`. Loading the evaluator, prediction client or hypothesis client registers the extension's defaults with `legion-settings` 1.4.5 or later. Each operation reads the current configuration, including partial overrides and request overlays. A malformed value raises `ArgumentError` when an operation uses that section.
 
 | Section | Defaults | Effect |
 |---|---|---|
@@ -121,11 +121,11 @@ To restrict evaluation to 32 episodes over fifteen minutes, put this in your Leg
 }
 ```
 
-Callers can read the same limits before submitting a history, even before host discovery.
+Callers can read the same limits before submitting a history, even before host discovery. The settings helper returns the live configuration. Treat it as read-only.
 
 ```ruby
-require 'legion/extensions/agentic/inference/helpers/forecast_settings'
-limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.limits
+require 'legion/extensions/agentic/inference/settings'
+limits = Legion::Extensions::Agentic::Inference.settings[:forecast_evaluation]
 limits.values_at(:max_episodes, :horizon_seconds) # => [32, 900] with the example settings
 ```
 
@@ -158,7 +158,11 @@ Only the first resolution of a pending prediction counts. Repeated or conflictin
 returns `resolved: false, reason: :already_resolved`. Lookup accepts both `prediction` and
 `get_prediction`. Resolving an unknown ID in the selected partition returns `reason: :not_found`.
 Use `domain:` to restrict accuracy and recent feedback to one task. The registry keeps the last
-500 observed outcomes by default. Expired predictions contribute no grades.
+500 observed outcomes by default. Expired predictions contribute no grades. A receipt with
+an inconsistent owner, exchange or conversation cannot expire or grade a prediction.
+
+When `lex-agentic-memory` is loaded, unscoped outcomes can produce a memory trace.
+Scoped outcomes stay private. A failed trace write leaves the accepted grade intact.
 
 ## Development
 

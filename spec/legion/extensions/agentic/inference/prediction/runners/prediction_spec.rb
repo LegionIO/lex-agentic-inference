@@ -5,6 +5,12 @@ require 'legion/extensions/agentic/inference/prediction/client'
 RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Prediction do
   let(:client) { Legion::Extensions::Agentic::Inference::Prediction::Client.new(prediction_stores: {}) }
 
+  it 'keeps registry access, scoring and unscoped trace publication off the public runner surface' do
+    expect(described_class.public_instance_methods(false)).not_to include(:prediction_store, :estimate_confidence, :record_outcome_trace)
+    expect(described_class).to respond_to(:predict, :prediction, :resolve_prediction)
+    expect(client).not_to respond_to(:prediction_store, :estimate_confidence, :record_outcome_trace)
+  end
+
   describe '#predict' do
     it 'uses the configured mode and context weights for new estimates while preserving explicit confidence' do
       policy = { mode_confidence: { fault_localization: 0.25 }, context_weight: 0.1, max_context_bonus: 0.15 }
@@ -90,7 +96,10 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
     it 'uses live weights only for the first unscoped outcome trace' do
       traces = []
       stub_const('Legion::Extensions::Agentic::Memory::Trace::Runners::Traces', Module.new do
-        define_method(:store_trace) { |**trace| traces << trace }
+        define_method(:store_trace) do |**trace|
+          traces << trace
+          { trace_id: 'example' }
+        end
       end)
       id = client.predict(mode: :counterfactual)[:prediction_id]
       policy = { outcome_valence: { incorrect: -0.75 }, outcome_intensity: { incorrect: 0.4 } }
@@ -99,6 +108,19 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
       end
       expect(client.resolve_prediction(prediction_id: id, outcome: :correct)).to include(reason: :already_resolved)
       expect(traces).to contain_exactly(include(type: :episodic, emotional_valence: -0.75, emotional_intensity: 0.4, unresolved: true))
+    end
+
+    it 'reports an explicit trace rejection without logging the provider payload or losing an accepted grade' do
+      stub_const('Legion::Extensions::Agentic::Memory::Trace::Runners::Traces', Module.new do
+        def store_trace(**)
+          { stored: false, success: false, reason: 'private payload' }
+        end
+      end)
+      id = client.predict(mode: :functional_mapping)[:prediction_id]
+      expect(client.log).to receive(:warn).with('[prediction] memory did not store the outcome trace')
+      expect(client.log).not_to receive(:debug).with(/created/)
+      expect(client.resolve_prediction(prediction_id: id, outcome: :correct)).to include(resolved: true)
+      expect(client.prediction_accuracy).to eq(accuracy: 1.0, total_outcomes: 1)
     end
 
     it 'resolves a pending prediction' do

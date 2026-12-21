@@ -2,7 +2,9 @@
 
 require 'securerandom'
 require 'legion/logging'
-require 'legion/extensions/agentic/inference/helpers/forecast_settings'
+require 'legion/extensions/agentic/inference/settings'
+require 'legion/extensions/agentic/inference/prediction/helpers/modes'
+require 'legion/extensions/agentic/inference/prediction/helpers/prediction_store'
 
 module Legion
   module Extensions
@@ -11,14 +13,13 @@ module Legion
         module Prediction
           module Runners
             module Prediction
-              # Clients also run without the optional LegionIO extension host.
+              # Standalone clients and GAIA hosts share these operations.
+              extend self
               include Legion::Logging::Helper
-              include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
-                                                          Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               # A runner host can skip Client#initialize. Publish a single host-local
               # registry before PredictionStore takes its own per-key lookup lock.
-              STORE_REGISTRY_LOCK = Mutex.new
+              STORE_REGISTRY_LOCK = Mutex.new.freeze
               private_constant :STORE_REGISTRY_LOCK
 
               def predict(mode:, context: {}, confidence: nil, description: nil, identity: nil, agent_id: nil, domain: nil, **)
@@ -30,7 +31,9 @@ module Legion
                   return { error: :invalid_confidence }
                 end
 
-                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
+                limits = config[:prediction]
                 store = prediction_store(identity: identity, agent_id: agent_id)
                 domain ||= context[:domain] || context[:outcome_domain] || context.dig(:prediction_claim, :domain)
                 prediction = {
@@ -38,7 +41,7 @@ module Legion
                   mode:          mode,
                   domain:        domain,
                   context:       context,
-                  confidence:    confidence || estimate_confidence(mode: mode, context: context),
+                  confidence:    confidence || estimate_confidence(mode: mode, context: context, limits: limits),
                   description:   description,
                   status:        :pending,
                   created_at:    Time.now.utc,
@@ -102,39 +105,45 @@ module Legion
                 store.erase_partner!(identity: identity, agent_id: agent_id)
               end
 
-              def prediction_store(identity: nil, agent_id: nil, **)
+              private
+
+              def prediction_store(identity:, agent_id:)
                 stores = STORE_REGISTRY_LOCK.synchronize { @prediction_stores ||= {} }
                 Legion::Extensions::Agentic::Inference::Prediction::Helpers::PredictionStore.for_identity(
                   agent_id: agent_id, identity: identity, prediction_stores: stores
                 )
               end
 
-              def estimate_confidence(mode:, context:, **)
-                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
-                defaults = limits[:mode_confidence]
-                base = defaults.fetch(mode, defaults[:boundary_testing])
+              def estimate_confidence(mode:, context:, limits:)
+                base = limits[:mode_confidence][mode]
                 richness_bonus = [context.size * limits[:context_weight], limits[:max_context_bonus]].min
                 [base + richness_bonus, 1.0].min
               end
 
-              def record_outcome_trace(prediction:, outcome:, **)
+              def record_outcome_trace(prediction:, outcome:)
                 # lex-agentic-memory is an optional provider for unscoped outcome traces.
                 return unless defined?(Legion::Extensions::Agentic::Memory::Trace::Runners::Traces)
                 return unless Legion::Extensions::Agentic::Inference::Prediction::Helpers::PredictionStore::GRADES.include?(outcome)
 
-                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
+                limits = config[:prediction]
                 type = outcome == :correct ? :semantic : :episodic
                 runner = Object.new.extend(Legion::Extensions::Agentic::Memory::Trace::Runners::Traces)
-                runner.store_trace(
+                result = runner.store_trace(
                   type:                type,
                   content_payload:     "prediction #{outcome}: mode=#{prediction[:mode]} confidence=#{prediction[:confidence]}",
                   domain_tags:         ['prediction', prediction[:mode].to_s],
                   origin:              :direct_experience,
-                  emotional_valence:   limits[:outcome_valence].fetch(outcome),
-                  emotional_intensity: limits[:outcome_intensity].fetch(outcome),
+                  emotional_valence:   limits[:outcome_valence][outcome],
+                  emotional_intensity: limits[:outcome_intensity][outcome],
                   unresolved:          outcome != :correct,
                   confidence:          prediction[:confidence]
                 )
+                unless result.is_a?(Hash) && result[:trace_id] && result[:success] != false && result[:stored] != false
+                  log.warn '[prediction] memory did not store the outcome trace'
+                  return
+                end
 
                 log.debug "[prediction] created #{type} trace for #{outcome} prediction"
               rescue IOError, SystemCallError, RuntimeError => e

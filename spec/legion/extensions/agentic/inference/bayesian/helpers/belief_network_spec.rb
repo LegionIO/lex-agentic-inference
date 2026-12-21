@@ -113,6 +113,7 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Belief
       belief = add
       gain = network.information_gain(belief_id: belief.id, likelihood: 0.9)
       expect(gain).to be >= 0.0
+      expect(network.information_gain(belief_id: belief.id, likelihood: 0.9, request_id: 'example')).to eq(gain)
     end
 
     it 'returns 0.0 for unknown belief' do

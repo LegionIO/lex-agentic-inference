@@ -4,11 +4,11 @@ require 'legion/extensions/agentic/inference/hypothesis_testing/helpers/constant
 
 RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants do
   it 'configures capacity for 300 hypotheses by default' do
-    expect(Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:max_hypotheses]).to eq(300)
+    expect(Legion::Extensions::Agentic::Inference.settings[:hypothesis_testing][:max_hypotheses]).to eq(300)
   end
 
   it 'preserves the default hypothesis scoring policy' do
-    expect(Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing).to include(
+    expect(Legion::Extensions::Agentic::Inference.settings[:hypothesis_testing]).to include(
       confirmation_threshold: 0.8, disconfirmation_threshold: 0.2, evidence_weight: 0.1, prior_default: 0.5
     )
   end

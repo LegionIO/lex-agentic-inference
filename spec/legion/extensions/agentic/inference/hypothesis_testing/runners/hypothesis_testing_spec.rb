@@ -5,6 +5,11 @@ require 'legion/extensions/agentic/inference/hypothesis_testing/client'
 RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Runners::HypothesisTesting do
   let(:client) { Legion::Extensions::Agentic::Inference::HypothesisTesting::Client.new }
 
+  it 'exposes the runner operations without making its private registry accessible' do
+    expect(described_class).to respond_to(:propose_hypothesis, :hypothesis, :test_hypothesis)
+    expect(client).not_to respond_to(:hypothesis_engine, :hypothesis_key)
+  end
+
   it 'keeps the stored ID, description, domain and timestamp separate from inputs and runner results' do
     description = +'first'
     domain = +'review'

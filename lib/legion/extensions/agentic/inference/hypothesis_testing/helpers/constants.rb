@@ -16,11 +16,11 @@ module Legion
               }.freeze
 
               CONFIDENCE_LABELS = [
-                [0.9..1.0,  'certain'],
-                [0.7...0.9, 'confident'],
-                [0.5...0.7, 'leaning'],
-                [0.3...0.5, 'uncertain'],
-                [0.0...0.3, 'agnostic']
+                [0.9..1.0,  'certain'].freeze,
+                [0.7...0.9, 'confident'].freeze,
+                [0.5...0.7, 'leaning'].freeze,
+                [0.3...0.5, 'uncertain'].freeze,
+                [0.0...0.3, 'agnostic'].freeze
               ].freeze
             end
           end

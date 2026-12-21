@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'legion/extensions/agentic/inference/helpers/forecast_settings'
+require 'legion/extensions/agentic/inference/settings'
 
 module Legion
   module Extensions
@@ -16,7 +16,9 @@ module Legion
           LABEL = /\A[a-z][a-z0-9_]{0,63}\z/
 
           def evaluate_forecasts(task:, episodes:, agent_id: nil, identity: nil, **)
-            limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.limits
+            config = settings
+            validate_settings!(config: config, section: :forecast_evaluation)
+            limits = config[:forecast_evaluation]
             scope = { agent_id: agent_id, identity: identity }.compact
             return summary([]).merge(status: :invalid_input, error: :invalid_scope) unless valid_scope?(scope)
             return summary([]) unless episodes.is_a?(Array) && episodes.size <= limits[:max_episodes] && label?(task)

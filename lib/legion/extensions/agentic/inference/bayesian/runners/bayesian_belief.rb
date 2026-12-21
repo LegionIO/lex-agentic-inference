@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/inference/bayesian/helpers/belief_network'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,18 +10,19 @@ module Legion
         module Bayesian
           module Runners
             module BayesianBelief
-              include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
-                                                          Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              extend self
+              include Legion::Logging::Helper
 
               def add_bayesian_belief(content:, domain:, prior: nil, **)
-                pri = (prior || Helpers::Constants::DEFAULT_PRIOR).clamp(
-                  Helpers::Constants::PRIOR_FLOOR,
-                  Helpers::Constants::PRIOR_CEILING
+                pri = (prior || Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::DEFAULT_PRIOR).clamp(
+                  Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::PRIOR_FLOOR,
+                  Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::PRIOR_CEILING
                 )
                 belief = belief_network.add_belief(content: content, domain: domain, prior: pri)
                 unless belief
-                  log.warn "[bayesian_belief] add failed: network at capacity (#{Helpers::Constants::MAX_HYPOTHESES})"
-                  return { success: false, reason: :capacity_exceeded, max: Helpers::Constants::MAX_HYPOTHESES }
+                  capacity = Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::MAX_HYPOTHESES
+                  log.warn "[bayesian_belief] add failed: network at capacity (#{capacity})"
+                  return { success: false, reason: :capacity_exceeded, max: capacity }
                 end
 
                 log.debug "[bayesian_belief] add: id=#{belief.id[0..7]} domain=#{domain} prior=#{pri.round(3)}"
@@ -26,8 +30,11 @@ module Legion
               end
 
               def update_bayesian_belief(belief_id:, evidence_id:, likelihood:, **)
-                clamped = likelihood.clamp(Helpers::Constants::LIKELIHOOD_FLOOR, Helpers::Constants::LIKELIHOOD_CEILING)
-                belief  = belief_network.update_belief(belief_id: belief_id, evidence_id: evidence_id, likelihood: clamped)
+                clamped = likelihood.clamp(
+                  Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::LIKELIHOOD_FLOOR,
+                  Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::LIKELIHOOD_CEILING
+                )
+                belief = belief_network.update_belief(belief_id: belief_id, evidence_id: evidence_id, likelihood: clamped)
                 unless belief
                   log.debug "[bayesian_belief] update failed: belief_id=#{belief_id} not found"
                   return { success: false, reason: :not_found, belief_id: belief_id }
@@ -110,14 +117,14 @@ module Legion
                   entropy:        ent,
                   most_probable:  most&.to_h,
                   least_probable: least&.to_h,
-                  capacity:       Helpers::Constants::MAX_HYPOTHESES
+                  capacity:       Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::MAX_HYPOTHESES
                 }
               end
 
               private
 
               def belief_network
-                @belief_network ||= Helpers::BeliefNetwork.new
+                @belief_network ||= Legion::Extensions::Agentic::Inference::Bayesian::Helpers::BeliefNetwork.new
               end
             end
           end

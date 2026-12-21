@@ -2,13 +2,16 @@
 
 ## [0.2.1] - 2026-12-18
 ### Added
-- Read live forecast limits, prediction retention, confidence and query windows, and hypothesis capacities and report sizes from `extensions.agentic.inference`. Expose `Helpers::ForecastSettings.limits` before host discovery. Nested settings and reload support require `legion-settings` 1.4.5 or later.
+- Read live forecast limits, prediction retention, confidence and query windows, and hypothesis capacities and report sizes from `extensions.agentic.inference`. Register extension defaults before host discovery so standalone clients and GAIA share the native settings helper. Nested settings and reload support require `legion-settings` 1.4.5 or later.
 - Allow larger and smaller forecast batches. Configure hypothesis priors, evidence weights and decision thresholds, prediction confidence by mode and context, and unscoped outcome trace weights. Remove the unused per-tick prediction limit.
 - Evaluate prospective follow-up forecasts against independent human observations and the pre-recorded last-choice baseline. Report paired wins and losses, precision, coverage, and withheld-candidate grades separately.
 - Look up a prediction or hypothesis with `prediction(prediction_id:)` or `hypothesis(hypothesis_id:)`. Both original runner names remain available.
 - Scope prediction reads, outcomes, and erasure by agent and person. Restrict accuracy and recent feedback to the requested domain.
 
 ### Fixed
+- Preserve partial configuration and sibling settings across reloads. Keep the inference settings namespace independent of the runner host.
+- Reject conflicting expiration receipts and invalid hypothesis priors. Report rejected memory writes without logging their payloads or losing accepted grades.
+- Keep the prediction registry, confidence calculation and memory hook private to the runner.
 - Initialize each prediction runner host's registry once, including hosts that skip the client constructor.
 - Serialize hypothesis eviction, updates and reporting per engine. Return detached runner values and collection snapshots, and calculate confirmation rates from one status count.
 - Flag incomplete or invalid forecast ownership with `:invalid_scope` so callers can distinguish it from a valid history without evidence.

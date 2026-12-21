@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'securerandom'
-require 'legion/extensions/agentic/inference/helpers/forecast_settings'
+require 'legion/extensions/agentic/inference/settings'
 
 module Legion
   module Extensions
@@ -41,7 +41,9 @@ module Legion
               end
 
               def write_prediction(prediction:, **)
-                capacity = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction[:max_predictions]
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
+                capacity = config[:prediction][:max_predictions]
                 @mutex.synchronize do
                   id = prediction[:prediction_id] ||= SecureRandom.uuid
                   return id if @predictions.key?(id) || @outcomes.any? { |entry| entry[:prediction_id] == id }
@@ -76,12 +78,15 @@ module Legion
               end
 
               def grade(prediction_id:, outcome:, actual: nil, **)
-                capacity = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction[:max_outcomes]
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
+                capacity = config[:prediction][:max_outcomes]
                 @mutex.synchronize do
                   pred = @predictions[prediction_id]
                   return { reason: :not_found } unless pred
                   return { reason: :expired } if pred[:status] == :expired
                   return { reason: :already_resolved } unless pred[:status] == :pending
+                  return { reason: :scope_mismatch } unless scoped?(pred, actual)
 
                   now = Time.now.utc
                   if stale?(pred, now) || outcome == :expired
@@ -89,7 +94,6 @@ module Legion
                     return outcome == :expired ? { prediction: copy(pred) } : { reason: :expired }
                   end
                   return { reason: :invalid_outcome } unless GRADES.include?(outcome)
-                  return { reason: :scope_mismatch } unless scoped?(pred, actual)
                   return { reason: :contradictory_outcome } unless consistent?(pred, outcome, actual)
 
                   pred.merge!(status: outcome, actual: copy(actual), resolved_at: now)
@@ -124,7 +128,9 @@ module Legion
               end
 
               def statistics(window: nil, domain: nil, **)
-                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
+                limits = config[:prediction]
                 window = limits[:accuracy_window] if window.nil?
                 @mutex.synchronize do
                   observations = matching(domain, limits[:max_outcomes])
@@ -143,11 +149,13 @@ module Legion
               end
 
               def recently_resolved(limit: nil, domain: nil, **)
-                limits = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
+                limits = config[:prediction]
                 limit = limits[:recent_limit] if limit.nil?
                 @mutex.synchronize do
                   observations = matching(domain, limits[:max_outcomes])
-                  observations.last([limit, observations.size].min).map do |entry|
+                  observations.last(limit.clamp(0, observations.size)).map do |entry|
                     copy({ prediction_id: entry[:prediction_id], domain: entry[:mode],
                          outcome_domain: entry[:domain], outcome: entry[:outcome],
                          accurate: entry[:outcome] == :correct, confidence: entry[:confidence],

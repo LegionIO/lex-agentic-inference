@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/inference/bayesian/helpers/constants'
+require 'legion/extensions/agentic/inference/bayesian/helpers/belief'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,23 +10,21 @@ module Legion
         module Bayesian
           module Helpers
             class BeliefNetwork
-              include Constants
-
               attr_reader :beliefs
 
-              def initialize
+              def initialize(**)
                 @beliefs = {}
               end
 
-              def add_belief(content:, domain:, prior: Constants::DEFAULT_PRIOR)
-                return nil if @beliefs.size >= Constants::MAX_HYPOTHESES
+              def add_belief(content:, domain:, prior: Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::DEFAULT_PRIOR, **)
+                return nil if @beliefs.size >= Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::MAX_HYPOTHESES
 
-                belief = Belief.new(content: content, domain: domain, prior: prior)
+                belief = Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Belief.new(content: content, domain: domain, prior: prior)
                 @beliefs[belief.id] = belief
                 belief
               end
 
-              def update_belief(belief_id:, evidence_id:, likelihood:)
+              def update_belief(belief_id:, evidence_id:, likelihood:, **)
                 belief = @beliefs[belief_id]
                 return nil unless belief
 
@@ -31,7 +32,7 @@ module Legion
                 belief
               end
 
-              def batch_update(evidence_id:, likelihoods:)
+              def batch_update(evidence_id:, likelihoods:, **)
                 return {} if likelihoods.empty?
 
                 updated = {}
@@ -44,19 +45,19 @@ module Legion
                 updated
               end
 
-              def most_probable(domain: nil, limit: 5)
+              def most_probable(domain: nil, limit: 5, **)
                 filtered(domain).sort_by { |b| -b.posterior }.first(limit)
               end
 
-              def least_probable(domain: nil, limit: 5)
+              def least_probable(domain: nil, limit: 5, **)
                 filtered(domain).sort_by(&:posterior).first(limit)
               end
 
-              def by_domain(domain:)
+              def by_domain(domain:, **)
                 @beliefs.values.select { |b| b.domain == domain }
               end
 
-              def posterior_distribution(domain: nil)
+              def posterior_distribution(domain: nil, **)
                 subset = filtered(domain)
                 total  = subset.sum(&:posterior)
                 return {} if total.zero?
@@ -83,7 +84,7 @@ module Legion
                 kl_divergence(prior_p, post_p)
               end
 
-              def entropy(domain: nil)
+              def entropy(domain: nil, **)
                 dist = posterior_distribution(domain: domain)
                 return 0.0 if dist.empty?
 
@@ -94,21 +95,25 @@ module Legion
                 end
               end
 
-              def decay_all
+              def decay_all(**)
                 @beliefs.each_value do |belief|
-                  shift = (belief.posterior - belief.prior) * Constants::DECAY_RATE
+                  shift = (belief.posterior - belief.prior) * Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::DECAY_RATE
                   new_posterior = belief.posterior - shift
-                  belief.instance_variable_set(:@posterior, new_posterior.clamp(Constants::PRIOR_FLOOR, Constants::PRIOR_CEILING))
+                  clamped = new_posterior.clamp(
+                    Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::PRIOR_FLOOR,
+                    Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::PRIOR_CEILING
+                  )
+                  belief.instance_variable_set(:@posterior, clamped)
                   belief.instance_variable_set(:@last_updated_at, Time.now.utc)
                 end
                 @beliefs.size
               end
 
-              def count
+              def count(**)
                 @beliefs.size
               end
 
-              def to_h
+              def to_h(**)
                 {
                   belief_count: @beliefs.size,
                   beliefs:      @beliefs.transform_values(&:to_h)
@@ -129,7 +134,10 @@ module Legion
                 return if total.zero?
 
                 subset.each do |belief|
-                  normalized = (belief.posterior / total).clamp(Constants::PRIOR_FLOOR, Constants::PRIOR_CEILING)
+                  normalized = (belief.posterior / total).clamp(
+                    Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::PRIOR_FLOOR,
+                    Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::PRIOR_CEILING
+                  )
                   belief.instance_variable_set(:@posterior, normalized)
                 end
               end

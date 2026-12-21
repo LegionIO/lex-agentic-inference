@@ -35,7 +35,7 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Mode
   end
 
   describe 'configured prediction confidence' do
-    subject(:minimum) { Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction.fetch(:confidence_min) }
+    subject(:minimum) { Legion::Extensions::Agentic::Inference.settings[:prediction][:confidence_min] }
 
     it 'is 0.65' do
       expect(minimum).to eq(0.65)
@@ -51,14 +51,14 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Helpers::Mode
   end
 
   it 'configures the confidence of every supported mode' do
-    defaults = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction
+    defaults = Legion::Extensions::Agentic::Inference.settings[:prediction]
     expect(defaults[:mode_confidence].keys).to match_array(described_class::REASONING_MODES)
     expect(defaults[:mode_confidence]).to eq(fault_localization: 0.7, functional_mapping: 0.6, boundary_testing: 0.5, counterfactual: 0.4)
     expect(defaults).to include(context_weight: 0.02, max_context_bonus: 0.2)
   end
 
   describe 'configured prediction horizon' do
-    subject(:horizon) { Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.prediction.fetch(:horizon_seconds) }
+    subject(:horizon) { Legion::Extensions::Agentic::Inference.settings[:prediction][:horizon_seconds] }
 
     it 'is 3600' do
       expect(horizon).to eq(3600)

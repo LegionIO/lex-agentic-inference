@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'monitor'
-require 'legion/extensions/agentic/inference/helpers/forecast_settings'
+require 'legion/extensions/agentic/inference/settings'
 require 'legion/extensions/agentic/inference/hypothesis_testing/helpers/hypothesis'
 
 module Legion
@@ -31,13 +31,15 @@ module Legion
               end
 
               def propose(description:, domain: 'general', prior: nil, snapshot: false, **)
-                policy = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing
-                prior = policy[:prior_default] if prior.nil?
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
+                limits = config[:hypothesis_testing]
+                prior = limits[:prior_default] if prior.nil?
                 h = Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Hypothesis.new(
                   description: description, domain: domain, prior: prior, lock: @lock
                 )
                 @lock.synchronize do
-                  (@hypotheses.size - policy[:max_hypotheses] + 1).times { @hypotheses.shift }
+                  (@hypotheses.size - limits[:max_hypotheses] + 1).times { @hypotheses.shift }
                   @hypotheses[h.id] = h
                   snapshot ? h.to_h : h
                 end
@@ -65,16 +67,22 @@ module Legion
               end
 
               def most_confident(limit: nil, **)
-                limit = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:most_confident_limit] if limit.nil?
+                if limit.nil?
+                  config = Legion::Extensions::Agentic::Inference.settings
+                  Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
+                  limit = config[:hypothesis_testing][:most_confident_limit]
+                end
                 @lock.synchronize { ranked(limit: limit).map(&:dup) }
               end
 
-              def confirmation_rate
+              def confirmation_rate(**)
                 @lock.synchronize { rate(counts: @hypotheses.values.map(&:status).tally) }
               end
 
-              def hypothesis_report
-                limit = Legion::Extensions::Agentic::Inference::Helpers::ForecastSettings.hypothesis_testing[:report_limit]
+              def hypothesis_report(**)
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
+                limit = config[:hypothesis_testing][:report_limit]
                 @lock.synchronize do
                   counts = @hypotheses.values.map(&:status).tally
                   {
@@ -86,7 +94,7 @@ module Legion
                 end
               end
 
-              def to_h
+              def to_h(**)
                 rows = @lock.synchronize { @hypotheses.values.map(&:to_h) }
                 { hypotheses: rows, confirmation_rate: rate(counts: rows.map { |row| row[:status] }.tally), total: rows.size }
               end
@@ -94,7 +102,7 @@ module Legion
               private
 
               def ranked(limit:)
-                @hypotheses.values.sort_by { |h| -h.posterior }.first([limit, @hypotheses.size].min)
+                @hypotheses.values.sort_by { |h| -h.posterior }.first(limit.clamp(0, @hypotheses.size))
               end
 
               def rate(counts:)
