@@ -11,10 +11,10 @@ module Legion
       module Inference
         module Bayesian
           class Client
-            include Runners::BayesianBelief
+            include Legion::Extensions::Agentic::Inference::Bayesian::Runners::BayesianBelief
 
             def initialize(**)
-              @belief_network = Helpers::BeliefNetwork.new
+              @belief_network = Legion::Extensions::Agentic::Inference::Bayesian::Helpers::BeliefNetwork.new
             end
 
             private

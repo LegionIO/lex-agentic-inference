@@ -19,7 +19,7 @@ module Legion
               ENGINE_REGISTRY_LOCK = Mutex.new.freeze
               private_constant :ENGINE_REGISTRY_LOCK
 
-              def propose_hypothesis(description:, domain: 'general', identity: nil, agent_id: nil, prior: nil, **)
+              def propose_hypothesis(description:, domain: nil, identity: nil, agent_id: nil, prior: nil, **)
                 engine = hypothesis_engine(identity: identity, agent_id: agent_id)
                 row = engine.propose(description: description, domain: domain, prior: prior, snapshot: true)
                 log.debug "[hypothesis_testing] proposed id=#{row[:id][0..7]} prior=#{row[:prior]}"

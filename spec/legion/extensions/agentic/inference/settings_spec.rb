@@ -5,6 +5,7 @@ require 'tmpdir'
 require 'legion/extensions/agentic/inference/settings'
 
 RSpec.describe Legion::Extensions::Agentic::Inference, 'settings' do
+  let(:bayesian) { Legion::Extensions::Agentic::Inference::Bayesian::Client.new }
   let(:predictor) { Legion::Extensions::Agentic::Inference::Prediction::Client.new }
   let(:tester) { Legion::Extensions::Agentic::Inference::HypothesisTesting::Client.new }
 
@@ -28,6 +29,9 @@ RSpec.describe Legion::Extensions::Agentic::Inference, 'settings' do
       path = ARGV.fetch(0)
       Legion::Settings.load(config_file: path)
       Legion::Settings.get.load_module_settings(extensions: { agentic: { sibling: { enabled: true } } })
+      require 'legion/extensions/agentic/inference/bayesian/client'
+      bayesian = Legion::Extensions::Agentic::Inference::Bayesian::Client.new
+      raise 'lost Bayesian prior' unless bayesian.add_bayesian_belief(content: 'first', domain: :test)[:prior] == 0.6
       require 'legion/extensions/agentic/inference/forecast_evaluation'
       require 'legion/extensions/agentic/inference/prediction/client'
       require 'legion/extensions/agentic/inference/hypothesis_testing/client'
@@ -41,6 +45,8 @@ RSpec.describe Legion::Extensions::Agentic::Inference, 'settings' do
       raise 'wrong horizon' unless Legion::Extensions::Agentic::Inference.settings[:forecast_evaluation][:horizon_seconds] == 10
       File.write(path, Legion::JSON.dump({ extensions: { agentic: { inference: { hypothesis_testing: { prior_default: 0.25 } } } } }))
       Legion::Settings.reload!
+      raise 'stale Bayesian prior' unless bayesian.add_bayesian_belief(content: 'second', domain: :test)[:prior] == 0.5
+      raise 'changed original prior' unless bayesian.most_probable_beliefs[:beliefs].first[:prior] == 0.6
       raise 'lost sibling defaults' unless Legion::Settings[:extensions][:agentic][:sibling][:enabled] == true
       raise 'stale prediction' unless predictor.predict(mode: :boundary_testing)[:confidence] == 0.5
       raise 'stale prior' unless tester.propose_hypothesis(description: 'second')[:prior] == 0.25
@@ -48,7 +54,7 @@ RSpec.describe Legion::Extensions::Agentic::Inference, 'settings' do
     RUBY
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'config.json')
-      overrides = { forecast_evaluation: { horizon_seconds: 10 }, prediction: { mode_confidence: { boundary_testing: 0.0 } } }
+      overrides = { forecast_evaluation: { horizon_seconds: 10 }, prediction: { mode_confidence: { boundary_testing: 0.0 } }, bayesian: { prior_default: 0.6 } }
       File.write(path, Legion::JSON.dump({ extensions: { agentic: { sibling: { enabled: false }, inference: overrides } } }))
       env = { 'HOME' => dir, 'LEGION_DNS_BOOTSTRAP' => 'false' }
       _, error, status = Open3.capture3(env, RbConfig.ruby, '-Ilib', '-e', script, path)
@@ -89,14 +95,19 @@ RSpec.describe Legion::Extensions::Agentic::Inference, 'settings' do
     end
   end
 
-  it 'validates every prediction and hypothesis setting independently' do
-    operations = { prediction: -> { predictor.predict(mode: :counterfactual) }, hypothesis_testing: -> { tester.propose_hypothesis(description: 'example') } }
+  it 'validates every Bayesian, prediction and hypothesis setting independently' do
+    operations = {
+      bayesian:           -> { bayesian.add_bayesian_belief(content: 'example', domain: :test) },
+      prediction:         -> { predictor.predict(mode: :counterfactual) },
+      hypothesis_testing: -> { tester.propose_hypothesis(description: 'example') }
+    }
     operations.each do |section, operation|
       defaults = described_class.default_settings[section]
       defaults.each do |key, default|
         invalid = case default
                   when Hash then [nil, false, [], { unknown: 0.1 }, { nil => 0.1 }, { default.keys.first => 1.1 }, { default.keys.first => Float::NAN }]
                   when Float then [false, -1, 1.1, Float::NAN, '0.5']
+                  when String then [nil, false, 1, '', ' ']
                   else [nil, '1', 0, 0.5]
                   end
         invalid.each do |value|
@@ -110,6 +121,68 @@ RSpec.describe Legion::Extensions::Agentic::Inference, 'settings' do
     end
     expect(predictor.pending_predictions[:count]).to eq(0)
     expect(tester.hypothesis_report[:total]).to eq(0)
+    expect(bayesian.bayesian_belief_stats[:total_beliefs]).to eq(0)
+  end
+
+  it 'rejects zero, unity and reversed probability bounds before applying evidence' do
+    id = bayesian.add_bayesian_belief(content: 'example', domain: :test)[:belief_id]
+    %i[prior likelihood].each do |kind|
+      floor = :"#{kind}_floor"
+      ceiling = :"#{kind}_ceiling"
+      [{ floor => 0 }, { ceiling => 1 }, { floor => 0.6, ceiling => 0.6 }, { floor => 0.7, ceiling => 0.6 }].each do |bounds|
+        configured(inference: { bayesian: bounds }) do
+          expect { bayesian.update_bayesian_belief(belief_id: id, likelihood: 0.75, evidence_id: 'invalid') }.to raise_error(ArgumentError, /#{kind}_floor/)
+        end
+      end
+    end
+    expect(bayesian.most_probable_beliefs[:beliefs]).to contain_exactly(include(update_count: 0, posterior: 0.5))
+  end
+
+  it 'rejects malformed shared label thresholds before either engine retains a record' do
+    [nil, false, { certain: 0.7 }, { confident: 0.4 }, { leaning: Float::NAN }, { uncertain: -0.1 }, { unknown: 0.2 }].each do |thresholds|
+      configured(inference: { confidence_thresholds: thresholds }) do
+        expect { tester.propose_hypothesis(description: 'test') }.to raise_error(ArgumentError, /confidence_thresholds/)
+        expect { bayesian.add_bayesian_belief(content: 'test', domain: :test) }.to raise_error(ArgumentError, /confidence_thresholds/)
+      end
+    end
+    expect(tester.hypothesis_report[:total]).to eq(0)
+    expect(bayesian.bayesian_belief_stats[:total_beliefs]).to eq(0)
+  end
+
+  it 'uses the configured label boundaries without changing evidence, posterior or verdict' do
+    bayesian.add_bayesian_belief(content: 'example', domain: :test, prior: 0.75)
+    id = tester.propose_hypothesis(description: 'example', prior: 0.75)[:hypothesis_id]
+    configured(inference: { confidence_thresholds: { certain: 0.75 } }) do
+      expect(bayesian.most_probable_beliefs[:beliefs]).to contain_exactly(include(confidence_label: :certain, posterior: 0.75, update_count: 0))
+      expect(tester.evaluate_hypothesis(hypothesis_id: id)).to include(confidence_label: 'certain', status: :proposed, evidence_count: 0)
+    end
+    expect(bayesian.most_probable_beliefs[:beliefs]).to contain_exactly(include(confidence_label: :confident, posterior: 0.75, update_count: 0))
+    expect(tester.evaluate_hypothesis(hypothesis_id: id)).to include(confidence_label: 'confident', status: :proposed, evidence_count: 0)
+  end
+
+  it 'keeps concurrent Bayesian and hypothesis overrides local to each thread' do
+    workers = [0.65, 0.35].map do |prior|
+      Thread.new do
+        configured(inference: { bayesian: { prior_default: prior }, hypothesis_testing: { prior_default: prior } }) do
+          b = Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Belief.new(content: 'test', domain: :test)
+          h = Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Hypothesis.new(description: 'test')
+          [b.prior, h.prior]
+        end
+      end
+    end
+    expect(workers.map(&:value)).to eq([[0.65, 0.65], [0.35, 0.35]])
+    expect(described_class.settings[:bayesian][:prior_default]).to eq(0.5)
+    expect(described_class.settings[:hypothesis_testing][:prior_default]).to eq(0.5)
+  end
+
+  it 'uses the current default domain only when creating a new hypothesis without an explicit domain' do
+    configured(inference: { hypothesis_testing: { default_domain: 'review' } }) do
+      expect(tester.propose_hypothesis(description: 'inferred')[:domain]).to eq('review')
+      expect(tester.propose_hypothesis(description: 'explicit', domain: 'release')[:domain]).to eq('release')
+      expect(Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Hypothesis.new(description: 'standalone').domain).to eq('review')
+    end
+    expect(tester.propose_hypothesis(description: 'new')[:domain]).to eq('general')
+    expect(tester.competing_hypotheses(domain: 'review')[:hypotheses]).to contain_exactly(include(description: 'inferred'))
   end
 
   it 'merges partial mode and trace overrides without changing or freezing the live configuration' do

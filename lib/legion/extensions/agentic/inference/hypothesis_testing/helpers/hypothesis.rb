@@ -14,11 +14,12 @@ module Legion
             class Hypothesis
               attr_reader :id, :prior, :created_at
 
-              def initialize(description:, domain: 'general', prior: nil, lock: ::Monitor.new, **)
-                if prior.nil?
+              def initialize(description:, domain: nil, prior: nil, lock: ::Monitor.new, **)
+                if prior.nil? || domain.nil?
                   config = Legion::Extensions::Agentic::Inference.settings
                   Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
-                  prior = config[:hypothesis_testing][:prior_default]
+                  prior = config[:hypothesis_testing][:prior_default] if prior.nil?
+                  domain = config[:hypothesis_testing][:default_domain] if domain.nil?
                 end
                 raise ArgumentError, 'prior must be finite and real' unless prior.is_a?(Numeric) && prior.real? && prior.finite?
 
@@ -114,11 +115,12 @@ module Legion
               end
 
               def confidence_label(**)
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :confidence_thresholds)
+                thresholds = config[:confidence_thresholds]
                 value = posterior
-                Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::CONFIDENCE_LABELS.each do |range, label|
-                  return label if range.cover?(value)
-                end
-                'agnostic'
+                labels = Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::CONFIDENCE_LABELS
+                labels.find { |label| label == 'agnostic' || value >= thresholds[label.to_sym] }
               end
 
               def to_h(**)

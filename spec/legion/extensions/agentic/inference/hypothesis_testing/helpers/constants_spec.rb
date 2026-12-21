@@ -22,7 +22,6 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helper
   end
 
   it 'includes certain, confident, leaning, uncertain, agnostic labels' do
-    labels = described_class::CONFIDENCE_LABELS.map { |_, label| label }
-    expect(labels).to match_array(%w[certain confident leaning uncertain agnostic])
+    expect(described_class::CONFIDENCE_LABELS).to eq(%w[certain confident leaning uncertain agnostic])
   end
 end

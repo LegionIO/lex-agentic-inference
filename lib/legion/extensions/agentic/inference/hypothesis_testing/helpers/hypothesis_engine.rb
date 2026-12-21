@@ -30,11 +30,12 @@ module Legion
                 @lock.synchronize { @hypotheses.size }
               end
 
-              def propose(description:, domain: 'general', prior: nil, snapshot: false, **)
+              def propose(description:, domain: nil, prior: nil, snapshot: false, **)
                 config = Legion::Extensions::Agentic::Inference.settings
                 Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :hypothesis_testing)
                 limits = config[:hypothesis_testing]
                 prior = limits[:prior_default] if prior.nil?
+                domain = limits[:default_domain] if domain.nil?
                 h = Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Hypothesis.new(
                   description: description, domain: domain, prior: prior, lock: @lock
                 )

@@ -52,7 +52,7 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 | `FreeEnergy::Actor::UpdateFreeEnergy` | Every 30s | Minimizes free energy — updates variational estimates |
 | `Horizon::Actors::Adjust` | interval | Adjusts reasoning horizon bounds |
 | `Momentum::Actor::UpdateCognitiveMomentum` | Every 60s | Decays inference momentum, updates continuation bias |
-| `Prediction::Actor::ExpirePredictions` | Every 300s | Calls `expire_stale_predictions` for the runner's unscoped predictions |
+| `Prediction::Actor::ExpirePredictions` | Every 300s by default | Calls `expire_stale_predictions` for the runner's unscoped predictions |
 | `PredictiveCoding::Actors::Decay` | interval | Decays precision weights in predictive coding hierarchy |
 | `RealityTesting::Actor::DecayBeliefs` | Every 300s | Decays beliefs that are no longer supported by evidence |
 
@@ -88,33 +88,43 @@ Precision uses only issued forecasts. Coverage uses all observed opportunities, 
 
 ## Inference settings
 
-The settings below live under `extensions.agentic.inference`. Loading the evaluator, prediction client or hypothesis client registers the extension's defaults with `legion-settings` 1.4.5 or later. Each operation reads the current configuration, including partial overrides and request overlays. A malformed value raises `ArgumentError` when an operation uses that section.
+The settings below live under `extensions.agentic.inference`. Loading the evaluator or a Bayesian, prediction or hypothesis client registers the extension's defaults with `legion-settings` 1.4.5 or later. Each operation reads the current configuration, including partial overrides and request overlays. A malformed value raises `ArgumentError` when an operation uses that section.
 
 | Section | Defaults | Effect |
 |---|---|---|
+| `bayesian` | `max_hypotheses: 200`, `max_history: 300` | Refuse new beliefs at capacity. Keep the newest evidence for each belief. |
+| `bayesian` | `ranking_limit: 5`, `stale_seconds: 120` | Set the number of most or least probable beliefs and the age after which a belief is stale. Explicit query limits and age thresholds take precedence. |
+| `bayesian` | `prior_default: 0.5`, `decay_rate: 0.01` | Set the initial prior and the fraction of the distance back to that prior covered by each decay step. Zero disables decay. |
+| `bayesian` | `prior_floor: 0.001`, `prior_ceiling: 0.999` | Bound initial priors, posterior updates, projections, normalization and decay. |
+| `bayesian` | `likelihood_floor: 0.001`, `likelihood_ceiling: 0.999` | Bound the likelihood used for both information gain and actual evidence. Surprise uses the floor and is zero for a certain observation. |
+| `confidence_thresholds` | `certain: 0.9`, `confident: 0.7`, `leaning: 0.5`, `uncertain: 0.3` | Set the inclusive lower bound for each confidence label. Lower scores are `doubtful` for Bayesian beliefs and `agnostic` for hypotheses. These labels do not affect verdicts. |
 | `forecast_evaluation` | `max_episodes: 256`, `horizon_seconds: 3600` | Reject an entire batch over budget. Include observations through the exact deadline. |
 | `prediction` | `max_predictions: 1024`, `max_outcomes: 500` | Retain predictions and grades separately for each owner. |
 | `prediction` | `accuracy_window: 100`, `recent_limit: 20` | Set the default number of outcomes for accuracy and recent feedback. Explicit query sizes stay within retained history. |
 | `prediction` | `horizon_seconds: 3600`, `confidence_min: 0.65` | Set the lifetime and action threshold for newly issued predictions. |
+| `prediction` | `expiration_interval_seconds: 300` | Set the sweep interval when the host starts the expiration timer. Restart the timer to apply an interval change. |
 | `prediction` | `mode_confidence` defaults to `fault_localization: 0.7`, `functional_mapping: 0.6`, `boundary_testing: 0.5`, `counterfactual: 0.4` | Estimate confidence when the caller omits a score. |
 | `prediction` | `context_weight: 0.02`, `max_context_bonus: 0.2` | Add the weight for each context field, up to the bonus limit. |
 | `prediction` | `outcome_valence` defaults to `correct: 0.3`, `incorrect: -0.5`, `partial: -0.2` | Set the valence of an unscoped memory trace. |
 | `prediction` | `outcome_intensity` defaults to `correct: 0.3`, `incorrect: 0.6`, `partial: 0.4` | Set the intensity of an unscoped memory trace. |
 | `hypothesis_testing` | `max_hypotheses: 300`, `max_receipts: 512` | Bound hypotheses per owner and distinct evidence IDs per hypothesis. A full receipt set rejects additional evidence. |
 | `hypothesis_testing` | `most_confident_limit: 5`, `report_limit: 3` | Select how many ranked hypotheses to return in a query and in a report. |
-| `hypothesis_testing` | `prior_default: 0.5`, `evidence_weight: 0.1` | Initialize a hypothesis and scale each new observation. |
+| `hypothesis_testing` | `default_domain: "general"`, `prior_default: 0.5`, `evidence_weight: 0.1` | Use a nonblank domain when omitted, initialize a hypothesis and scale each observation. |
 | `hypothesis_testing` | `confirmation_threshold: 0.8`, `disconfirmation_threshold: 0.2` | Confirm at or above the upper threshold and disconfirm at or below the lower threshold. |
 
 Counts and durations must be positive integers. Operators can raise or lower both the 256-episode default and the one-hour horizon. Each observation still permits at most four evidence IDs. Scores and weights must be finite numbers from zero through one, except for valence, which ranges from −1 through 1. The disconfirmation threshold must be below the confirmation threshold. A reload leaves concluded hypotheses and previously counted evidence intact.
 
-To restrict evaluation to 32 episodes over fifteen minutes, put this in your LegionIO settings file.
+Both Bayesian bound pairs must satisfy `0 < floor < ceiling < 1` so log odds and information gain stay finite. Confidence thresholds must decrease strictly in the order shown. Existing beliefs retain their original priors. Lowering Bayesian capacity leaves existing beliefs in place. Lowering `max_history` trims each belief's evidence on its next update. Batch updates return the stored posterior for each updated belief after normalization and clamping.
+
+This example restricts evaluation to 32 episodes over fifteen minutes, retains 20 observations per belief and disables Bayesian decay.
 
 ```json
 {
   "extensions": {
     "agentic": {
       "inference": {
-        "forecast_evaluation": { "max_episodes": 32, "horizon_seconds": 900 }
+        "forecast_evaluation": { "max_episodes": 32, "horizon_seconds": 900 },
+        "bayesian": { "max_history": 20, "decay_rate": 0 }
       }
     }
   }
@@ -129,7 +139,7 @@ limits = Legion::Extensions::Agentic::Inference.settings[:forecast_evaluation]
 limits.values_at(:max_episodes, :horizon_seconds) # => [32, 900] with the example settings
 ```
 
-The evaluator never changes stored rows. Record the original deadline when issuing a forecast and exclude expired evidence before submitting eligible episodes. Keep the latest eligible episodes within `max_episodes`. The prediction runner retains each issued horizon across configuration changes. Reducing a store's capacity evicts the oldest entries on its next write. A retained grade still refers to its original prediction after eviction.
+The evaluator never changes stored rows. Record the original deadline when issuing a forecast and exclude expired evidence before submitting eligible episodes. Keep the latest eligible episodes within `max_episodes`. The prediction runner retains each issued horizon across configuration changes. Reducing prediction storage capacity evicts the oldest entries on the next write. A retained grade still refers to its original prediction after eviction.
 
 ## Prediction ownership
 

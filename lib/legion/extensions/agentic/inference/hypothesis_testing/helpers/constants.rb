@@ -15,13 +15,7 @@ module Legion
                 inconclusive: 'Inconclusive'
               }.freeze
 
-              CONFIDENCE_LABELS = [
-                [0.9..1.0,  'certain'].freeze,
-                [0.7...0.9, 'confident'].freeze,
-                [0.5...0.7, 'leaning'].freeze,
-                [0.3...0.5, 'uncertain'].freeze,
-                [0.0...0.3, 'agnostic'].freeze
-              ].freeze
+              CONFIDENCE_LABELS = %w[certain confident leaning uncertain agnostic].freeze
             end
           end
         end

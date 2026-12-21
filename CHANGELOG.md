@@ -2,6 +2,8 @@
 
 ## [0.2.1] - 2026-12-18
 ### Added
+- Configure Bayesian priors, probability bounds, decay, capacity, evidence history, ranking size and staleness under `extensions.agentic.inference.bayesian`. Use the same bounds for projected and observed updates.
+- Configure reporting thresholds for Bayesian and hypothesis confidence labels separately from hypothesis verdicts. Allow a default hypothesis domain and a prediction expiration interval independent of prediction lifetime.
 - Read live forecast limits, prediction retention, confidence and query windows, and hypothesis capacities and report sizes from `extensions.agentic.inference`. Register extension defaults before host discovery so standalone clients and GAIA share the native settings helper. Nested settings and reload support require `legion-settings` 1.4.5 or later.
 - Allow larger and smaller forecast batches. Configure hypothesis priors, evidence weights and decision thresholds, prediction confidence by mode and context, and unscoped outcome trace weights. Remove the unused per-tick prediction limit.
 - Evaluate prospective follow-up forecasts against independent human observations and the pre-recorded last-choice baseline. Report paired wins and losses, precision, coverage, and withheld-candidate grades separately.
@@ -9,6 +11,8 @@
 - Scope prediction reads, outcomes, and erasure by agent and person. Restrict accuracy and recent feedback to the requested domain.
 
 ### Fixed
+- Enforce the Bayesian belief limit across concurrent admissions on a runner host. Return the bounded posterior stored after each batch normalization.
+- Keep Bayesian log odds and information gain finite at extreme valid probabilities. Reject invalid bounds before updating evidence and remove the unused evidence limit.
 - Preserve partial configuration and sibling settings across reloads. Keep the inference settings namespace independent of the runner host.
 - Reject conflicting expiration receipts and invalid hypothesis priors. Report rejected memory writes without logging their payloads or losing accepted grades.
 - Keep the prediction registry, confidence calculation and memory hook private to the runner.

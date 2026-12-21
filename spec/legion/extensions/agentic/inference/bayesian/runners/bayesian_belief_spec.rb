@@ -6,6 +6,27 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Bayesian::Runners::Bayesi
   let(:client) { Legion::Extensions::Agentic::Inference::Bayesian::Client.new }
 
   describe '#add_bayesian_belief' do
+    it 'shares a single capacity budget across simultaneous first calls on a host' do
+      host = Object.new.extend(described_class)
+      ready = Queue.new
+      start = Queue.new
+      workers = Array.new(8) do |index|
+        Thread.new do
+          Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: { max_hypotheses: 1 } } } }) do
+            ready << true
+            start.pop
+            host.add_bayesian_belief(content: "candidate #{index}", domain: :test)
+          end
+        end
+      end
+      workers.size.times { ready.pop }
+      start.close
+      results = workers.map(&:value)
+      expect(results.count { |row| row[:success] }).to eq(1)
+      expect(results.count { |row| row[:reason] == :capacity_exceeded && row[:max] == 1 }).to eq(7)
+      expect(host.bayesian_belief_stats[:total_beliefs]).to eq(1)
+    end
+
     it 'adds a belief and returns success' do
       result = client.add_bayesian_belief(content: 'test hypothesis', domain: :general)
       expect(result[:success]).to be true
@@ -15,7 +36,23 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Bayesian::Runners::Bayesi
 
     it 'uses default prior when none provided' do
       result = client.add_bayesian_belief(content: 'test', domain: :test)
-      expect(result[:prior]).to eq(Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants::DEFAULT_PRIOR)
+      expect(result[:prior]).to eq(0.5)
+    end
+
+    it 'uses the current prior and capacity on the same host without dropping retained beliefs' do
+      host = Object.new.extend(described_class)
+      overrides = { max_hypotheses: 1, prior_default: 0.65 }
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: overrides } } }) do
+        expect(host.add_bayesian_belief(content: 'first', domain: :test)).to include(success: true, prior: 0.65)
+        expect(host.add_bayesian_belief(content: 'over budget', domain: :test)).to eq(success: false, reason: :capacity_exceeded, max: 1)
+        expect(host.bayesian_belief_stats).to include(capacity: 1, total_beliefs: 1)
+      end
+      expect(host.add_bayesian_belief(content: 'next', domain: :test)).to include(success: true, prior: 0.5)
+      expect(host.bayesian_belief_stats).to include(capacity: 200, total_beliefs: 2)
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: { max_hypotheses: 1 } } } }) do
+        expect(host.add_bayesian_belief(content: 'over budget', domain: :test)).to include(success: false, max: 1)
+        expect(host.bayesian_belief_stats).to include(capacity: 1, total_beliefs: 2)
+      end
     end
 
     it 'uses provided prior' do
@@ -73,6 +110,17 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Bayesian::Runners::Bayesi
   end
 
   describe '#most_probable_beliefs' do
+    it 'limits both ranking directions with explicit sizes taking precedence' do
+      [0.3, 0.6, 0.9].each { |prior| client.add_bayesian_belief(content: 'item', domain: :test, prior: prior) }
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: { ranking_limit: 1 } } } }) do
+        expect(client.most_probable_beliefs[:beliefs]).to contain_exactly(include(prior: 0.9))
+        expect(client.least_probable_beliefs[:beliefs]).to contain_exactly(include(prior: 0.3))
+        expect(client.most_probable_beliefs(limit: 0)[:count]).to eq(0)
+        expect(client.least_probable_beliefs(limit: 2)[:count]).to eq(2)
+      end
+      expect(client.most_probable_beliefs[:count]).to eq(3)
+    end
+
     it 'returns beliefs sorted by probability' do
       client.add_bayesian_belief(content: 'low',  domain: :ranked, prior: 0.2)
       client.add_bayesian_belief(content: 'high', domain: :ranked, prior: 0.8)
@@ -116,6 +164,17 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Bayesian::Runners::Bayesi
   end
 
   describe '#information_gain' do
+    it 'reports the same bounded likelihood for hypothetical and observed evidence' do
+      id = client.add_bayesian_belief(content: 'item', domain: :test)[:belief_id]
+      limits = { likelihood_floor: 0.25, likelihood_ceiling: 0.75 }
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: limits } } }) do
+        expect(client.information_gain(belief_id: id, evidence_id: 'low', likelihood: 0)).to include(likelihood: 0.25)
+        expect(client.information_gain(belief_id: id, evidence_id: 'high', likelihood: 1)).to include(likelihood: 0.75)
+        expect(client.update_bayesian_belief(belief_id: id, evidence_id: 'high', likelihood: 1))
+          .to include(likelihood: 0.75, posterior: 0.75, update_count: 1)
+      end
+    end
+
     it 'computes gain without mutating the belief' do
       added   = client.add_bayesian_belief(content: 'h1', domain: :ig)
       before  = added[:posterior]
