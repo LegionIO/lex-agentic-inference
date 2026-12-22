@@ -19,9 +19,13 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helper
       expect(hypothesis.domain).to eq('logic')
     end
 
-    it 'defaults prior to PRIOR_DEFAULT' do
-      h = described_class.new(description: 'default prior')
-      expect(h.prior).to eq(Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::PRIOR_DEFAULT)
+    it 'uses the configured prior for new hypotheses only' do
+      expect(hypothesis.prior).to eq(0.5)
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { hypothesis_testing: { prior_default: 0.65 } } } }) do
+        expect(described_class.new(description: 'default prior').prior).to eq(0.65)
+        expect(described_class.new(description: 'explicit prior', prior: 0.3).prior).to eq(0.3)
+        expect(hypothesis.prior).to eq(0.5)
+      end
     end
 
     it 'sets posterior to prior at creation' do
@@ -45,6 +49,12 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helper
     it 'clamps prior below 0.0 to 0.0' do
       h = described_class.new(description: 'low', prior: -0.1)
       expect(h.prior).to eq(0.0)
+    end
+
+    it 'rejects invalid explicit priors before the evidence calculation' do
+      [false, '0.4', Float::NAN, Float::INFINITY, Complex(1, 1)].each do |prior|
+        expect { described_class.new(description: 'invalid', prior: prior) }.to raise_error(ArgumentError, /prior/)
+      end
     end
   end
 
@@ -107,10 +117,12 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helper
       expect(hypothesis.status).to eq(:confirmed)
     end
 
-    it 'raises posterior to at least CONFIRMATION_THRESHOLD' do
+    it 'raises the posterior to at least the configured confirmation threshold' do
       h = described_class.new(description: 'near confirm', prior: 0.75)
-      h.confirm!
-      expect(h.posterior).to be >= Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::CONFIRMATION_THRESHOLD
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { hypothesis_testing: { confirmation_threshold: 0.9 } } } }) do
+        h.confirm!
+      end
+      expect(h.posterior).to eq(0.9)
     end
   end
 
@@ -120,10 +132,12 @@ RSpec.describe Legion::Extensions::Agentic::Inference::HypothesisTesting::Helper
       expect(hypothesis.status).to eq(:disconfirmed)
     end
 
-    it 'lowers posterior to at most DISCONFIRMATION_THRESHOLD' do
+    it 'lowers the posterior to at most the configured disconfirmation threshold' do
       h = described_class.new(description: 'near disconfirm', prior: 0.25)
-      h.disconfirm!
-      expect(h.posterior).to be <= Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Constants::DISCONFIRMATION_THRESHOLD
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { hypothesis_testing: { disconfirmation_threshold: 0.1 } } } }) do
+        h.disconfirm!
+      end
+      expect(h.posterior).to eq(0.1)
     end
   end
 

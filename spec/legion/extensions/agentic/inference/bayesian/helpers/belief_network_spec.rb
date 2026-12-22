@@ -2,9 +2,8 @@
 
 RSpec.describe Legion::Extensions::Agentic::Inference::Bayesian::Helpers::BeliefNetwork do
   let(:network) { described_class.new }
-  let(:consts)  { Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Constants }
 
-  def add(content: 'hypothesis', domain: :general, prior: 0.5)
+  def add(content: 'hypothesis', domain: :general, prior: nil, **)
     network.add_belief(content: content, domain: domain, prior: prior)
   end
 
@@ -36,6 +35,17 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Belief
   end
 
   describe '#batch_update' do
+    it 'normalizes against the current configured bounds' do
+      high = add(content: 'high')
+      low = add(content: 'low')
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: { prior_floor: 0.2, prior_ceiling: 0.7 } } } }) do
+        posteriors = network.batch_update(evidence_id: 'pair', likelihoods: { high.id => 1, low.id => 0, 'unknown' => 0.4 })
+        expect(high.posterior).to eq(0.7)
+        expect(low.posterior).to be_within(0.0001).of(0.2 / 0.9)
+        expect(posteriors).to eq(high.id => high.posterior, low.id => low.posterior)
+      end
+    end
+
     it 'updates multiple beliefs with same evidence' do
       b1 = add(content: 'h1', domain: :test)
       b2 = add(content: 'h2', domain: :test)
@@ -109,10 +119,31 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Belief
   end
 
   describe '#information_gain' do
+    it 'compares the live bounded posterior with the stored prior without counting the projection as evidence' do
+      item = add
+      limits = { prior_ceiling: 0.75, likelihood_ceiling: 0.8 }
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: limits } } }) do
+        expected = (0.75 * Math.log2(1.5)) + (0.25 * Math.log2(0.5))
+        expect(network.information_gain(belief_id: item.id, likelihood: 1)).to be_within(1e-12).of(expected)
+        expect(item.evidence_history).to be_empty
+        expect(item.posterior).to eq(0.5)
+        expect(network.update_belief(belief_id: item.id, likelihood: 1, evidence_id: 'actual').posterior).to eq(0.75)
+      end
+    end
+
+    it 'keeps information gain finite when tiny priors are followed by stricter bounds' do
+      item = Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: { prior_floor: 1e-320 } } } }) do
+        add(prior: 0)
+      end
+      expect(item.prior).to eq(1e-320)
+      expect(network.information_gain(belief_id: item.id, likelihood: 1)).to be_finite
+    end
+
     it 'returns a non-negative float' do
       belief = add
       gain = network.information_gain(belief_id: belief.id, likelihood: 0.9)
       expect(gain).to be >= 0.0
+      expect(network.information_gain(belief_id: belief.id, likelihood: 0.9, request_id: 'example')).to eq(gain)
     end
 
     it 'returns 0.0 for unknown belief' do
@@ -149,6 +180,23 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Bayesian::Helpers::Belief
   end
 
   describe '#decay_all' do
+    it 'applies a new decay rate to existing evidence and respects an explicit zero rate' do
+      item = add
+      item.update(likelihood: 0.9, evidence_id: 'initial')
+      updated = item.last_updated_at
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: { decay_rate: 0 } } } }) do
+        expect(network.decay_all).to eq(0)
+        expect(item.posterior).to eq(0.9)
+        expect(item.last_updated_at).to equal(updated)
+      end
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { bayesian: { decay_rate: 0.5 } } } }) do
+        expect(network.decay_all).to eq(1)
+        expect(item.posterior).to be_within(1e-12).of(0.7)
+      end
+      network.decay_all
+      expect(item.posterior).to be_within(1e-12).of(0.698)
+    end
+
     it 'returns count of beliefs updated' do
       3.times { |idx| add(content: "h#{idx}") }
       expect(network.decay_all).to eq(3)

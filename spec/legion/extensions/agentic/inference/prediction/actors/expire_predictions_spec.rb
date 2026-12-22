@@ -1,17 +1,9 @@
 # frozen_string_literal: true
 
-# Stub the base class before loading the actor
-module Legion
-  module Extensions
-    module Actors
-      class Every; end # rubocop:disable Lint/EmptyClass
-    end
-  end
-end
-
+# The host base class is supplied by spec_helper in standalone gem tests.
 $LOADED_FEATURES << 'legion/extensions/actors/every'
 
-require_relative '../../../../../../../lib/legion/extensions/agentic/inference/prediction/actors/expire_predictions'
+require 'legion/extensions/agentic/inference/prediction/actors/expire_predictions'
 
 RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Actor::ExpirePredictions do
   subject(:actor) { described_class.new }
@@ -26,6 +18,14 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Actor::Expire
 
   describe '#time' do
     it { expect(actor.time).to eq 300 }
+
+    it 'selects the configured interval independently from the lifetime of a prediction' do
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { prediction: { expiration_interval_seconds: 30 } } } }) do
+        expect(actor.time).to eq(30)
+        expect(Legion::Extensions::Agentic::Inference.settings[:prediction][:horizon_seconds]).to eq(3600)
+      end
+      expect(actor.time).to eq(300)
+    end
   end
 
   describe '#run_now?' do

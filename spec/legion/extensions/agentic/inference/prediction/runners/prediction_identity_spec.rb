@@ -8,7 +8,7 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
   describe 'per-identity isolation' do
     it 'predictions for identity X are not visible to identity Y' do
       result_x = client.predict(mode: :fault_localization, identity: 'alice')
-      result_y = client.get_prediction(prediction_id: result_x[:prediction_id], identity: 'bob')
+      result_y = client.prediction(prediction_id: result_x[:prediction_id], identity: 'bob')
       expect(result_y[:found]).to be false
     end
 
@@ -42,11 +42,12 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
     end
   end
 
-  describe 'shared runtime state' do
+  describe 'explicitly shared runtime state' do
     let(:identity) { SecureRandom.uuid }
     let(:other_identity) { SecureRandom.uuid }
-    let(:producer) { Legion::Extensions::Agentic::Inference::Prediction::Client.new }
-    let(:consumer) { Object.new.extend(described_class) }
+    let(:stores) { {} }
+    let(:producer) { Legion::Extensions::Agentic::Inference::Prediction::Client.new(prediction_stores: stores) }
+    let(:consumer) { Legion::Extensions::Agentic::Inference::Prediction::Client.new(prediction_stores: stores) }
 
     after do
       producer.erase_partner!(identity: identity)
@@ -62,7 +63,7 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
       expect(consumer.resolve_prediction(prediction_id: prediction[:prediction_id], outcome: :incorrect,
                                          identity: other_identity)).to include(resolved: false, reason: :not_found)
 
-      resolver = Object.new.extend(described_class)
+      resolver = Legion::Extensions::Agentic::Inference::Prediction::Client.new(prediction_stores: stores)
       resolver.resolve_prediction(prediction_id: prediction[:prediction_id], outcome: :correct, identity: identity)
 
       expect(producer.prediction_accuracy(identity: identity)).to eq(accuracy: 1.0, total_outcomes: 1)
@@ -70,7 +71,131 @@ RSpec.describe Legion::Extensions::Agentic::Inference::Prediction::Runners::Pred
       expect(consumer.get_prediction(prediction_id: other[:prediction_id], identity: other_identity)[:prediction])
         .to include(status: :pending)
       consumer.erase_partner!(identity: identity)
-      expect(producer.get_prediction(prediction_id: prediction[:prediction_id], identity: identity)[:found]).to be false
+      expect(producer.prediction(prediction_id: prediction[:prediction_id], identity: identity)[:found]).to be false
+    end
+  end
+
+  describe 'isolated agent histories' do
+    it 'retains every concurrent first prediction on a host with no client constructor' do
+      host = Object.new.extend(described_class)
+      scope = { agent_id: 'agent', identity: 'reader' }
+      ready = Queue.new
+      start = Queue.new
+      jobs = Array.new(8) do
+        Thread.new do
+          ready << true
+          start.pop
+          host.predict(mode: :functional_mapping, **scope).fetch(:prediction_id)
+        end
+      end
+      jobs.size.times { ready.pop }
+      start.close
+      ids = jobs.map(&:value)
+
+      expect(host.pending_predictions(**scope)[:predictions].map { |row| row[:prediction_id] }).to match_array(ids)
+      expect(host.erase_partner!(**scope)).to include(predictions_erased: ids.size)
+      expect(host.pending_predictions(**scope)).to include(count: 0)
+    end
+
+    it 'keeps separate default clients isolated for the same scoped and unscoped owner' do
+      producer = Legion::Extensions::Agentic::Inference::Prediction::Client.new
+      reader = Legion::Extensions::Agentic::Inference::Prediction::Client.new
+
+      [{}, { agent_id: 'agent-a', identity: 'person' }].each do |scope|
+        id = producer.predict(mode: :functional_mapping, **scope).fetch(:prediction_id)
+        expect(reader.get_prediction(prediction_id: id, **scope)).to eq(found: false)
+        expect(reader.resolve_prediction(prediction_id: id, outcome: :incorrect, **scope)).to eq(resolved: false, reason: :not_found)
+        expect(producer.prediction(prediction_id: id, **scope).fetch(:prediction)).to include(status: :pending)
+      end
+    end
+
+    it 'isolates two runner hosts even if both see the same person and omit their agent ID' do
+      producer = Object.new.extend(described_class)
+      reader = Object.new.extend(described_class)
+      id = producer.predict(mode: :counterfactual, identity: 'person', context: { signal: 'private' })[:prediction_id]
+
+      expect(reader.prediction(identity: 'person', prediction_id: id)).to eq(found: false)
+      expect(reader.pending_predictions(identity: 'person')).to include(count: 0)
+      expect(producer.prediction(identity: 'person', prediction_id: id)).to include(found: true)
+    end
+
+    it 'does not share, resolve or erase another agents predictions for the same human' do
+      a = client.predict(agent_id: 'A', identity: 'person', mode: :counterfactual, context: { signal: 'alpha' })[:prediction_id]
+      b = client.predict(agent_id: 'B', identity: 'person', mode: :counterfactual, context: { signal: 'beta' })[:prediction_id]
+      expect(client.pending_predictions(agent_id: 'A', identity: 'person')[:predictions].map { |p| p[:prediction_id] }).to eq([a])
+      expect(client.prediction(agent_id: 'B', identity: 'person', prediction_id: a)).to eq(found: false)
+      expect(client.prediction(identity: 'person', prediction_id: a)).to eq(found: false)
+      expect(client.resolve_prediction(agent_id: 'B', identity: 'person', prediction_id: a, outcome: :correct))
+        .to include(resolved: false, reason: :not_found)
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: a, outcome: :incorrect)).to include(resolved: true)
+      expect(client.prediction_accuracy(agent_id: 'B', identity: 'person')[:total_outcomes]).to eq(0)
+      expect(client.erase_partner!(agent_id: 'A', identity: 'person')).to include(erased: true, predictions_erased: 1)
+      expect(client.erase_partner!(agent_id: 'A', identity: 'person')).to include(erased: true, predictions_erased: 0)
+      expect(client.prediction(agent_id: 'B', identity: 'person', prediction_id: b)).to include(found: true)
+    end
+
+    it 'keeps a wrong prediction from changing another domains accuracy or output' do
+      first = client.predict(agent_id: 'A', identity: 'person', mode: :functional_mapping, domain: 'review')[:prediction_id]
+      second = client.predict(agent_id: 'A', identity: 'person', mode: :functional_mapping, context: { domain: 'planning' })[:prediction_id]
+      client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: first, outcome: :correct)
+      client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: second, outcome: :incorrect)
+      expect(client.prediction_accuracy(agent_id: 'A', identity: 'person', domain: 'review')).to eq(accuracy: 1.0, total_outcomes: 1)
+      expect(client.prediction_accuracy(agent_id: 'A', identity: 'person', domain: :planning)).to eq(accuracy: 0.0, total_outcomes: 1)
+      expect(client.prediction_accuracy(agent_id: 'A', identity: 'person', domain: 'other')).to eq(accuracy: 0.0, total_outcomes: 0)
+      next_prediction = client.predict(agent_id: 'A', identity: 'person', mode: :functional_mapping, domain: 'planning')
+      expect(next_prediction[:resolved].map { |row| row[:prediction_id] }).to eq([second])
+    end
+
+    it 'does not publish a private outcome through the unscoped memory hook' do
+      allow(client).to receive(:record_outcome_trace)
+      id = client.predict(agent_id: 'A', identity: 'person', mode: :functional_mapping)[:prediction_id]
+      client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct)
+      expect(client).not_to have_received(:record_outcome_trace)
+    end
+
+    it 'compares actual evidence with the pre-registered claim, including false observations' do
+      context = { prediction_claim: { expected_outcome: false } }
+      id = client.predict(agent_id: 'A', identity: 'person', mode: :functional_mapping, context: context)[:prediction_id]
+      context[:prediction_claim][:expected_outcome] = true
+      client.pending_predictions(agent_id: 'A', identity: 'person')[:predictions].first[:context][:prediction_claim][:expected_outcome] = true
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct, actual: true))
+        .to include(resolved: false, reason: :contradictory_outcome)
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :incorrect, actual: false))
+        .to include(resolved: false, reason: :contradictory_outcome)
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct, actual: {}))
+        .to include(resolved: false)
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct,
+                                       actual: { observed_outcome: false }))
+        .to include(resolved: true)
+      expect(client.prediction_accuracy(agent_id: 'A', identity: 'person')).to eq(accuracy: 1.0, total_outcomes: 1)
+    end
+
+    it 'discards late feedback without counting silence as a wrong prediction' do
+      now = Time.now.utc
+      id = client.predict(agent_id: 'A', identity: 'person', mode: :functional_mapping)[:prediction_id]
+      allow(Time).to receive(:now).and_return(now + 3601)
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct))
+        .to include(resolved: false, reason: :expired)
+      expect(client.prediction_accuracy(agent_id: 'A', identity: 'person')).to eq(accuracy: 0.0, total_outcomes: 0)
+      expect(client.pending_predictions(agent_id: 'A', identity: 'person')).to include(count: 0)
+      expect(client.predict(agent_id: 'A', identity: 'person', mode: :functional_mapping)).to include(error_rate: nil, rolling_accuracy: nil)
+    end
+
+    it 'does not accept a conflicting exchange or person inside an otherwise valid receipt' do
+      id = client.predict(agent_id: 'A', identity: 'person', mode: :functional_mapping, context: { exchange_id: 'request-1' })[:prediction_id]
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :expired,
+                                       actual: { exchange_id: 'unrelated' }))
+        .to include(resolved: false, reason: :scope_mismatch)
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct,
+                                       actual: { exchange_id: 'unrelated' }))
+        .to include(resolved: false, reason: :scope_mismatch)
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct, actual: { identity: 'other' }))
+        .to include(resolved: false, reason: :scope_mismatch)
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct, actual: { 'agent_id' => 'B' }))
+        .to include(resolved: false, reason: :scope_mismatch)
+      expect(client.resolve_prediction(agent_id: 'A', identity: 'person', prediction_id: id, outcome: :correct,
+                                       actual: { exchange_id: 'request-1' }))
+        .to include(resolved: true)
     end
   end
 

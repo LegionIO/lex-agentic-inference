@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/inference/settings'
+require 'legion/extensions/agentic/inference/prediction/runners/prediction'
 
 module Legion
   module Extensions
@@ -17,8 +19,10 @@ module Legion
                 'expire_stale_predictions'
               end
 
-              def time
-                300
+              def time(**)
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
+                config[:prediction][:expiration_interval_seconds]
               end
 
               def run_now?
