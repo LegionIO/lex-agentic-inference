@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.2] - 2026-12-22
+### Added
+- Trace actor schedules, evidence selection, ranking and capacity decisions with the native framework logger.
+- Log completed predictions, grades, belief revisions and other state changes at info level. Report refused operations and handled errors at warning level.
+- Keep complete prediction and hypothesis IDs for correlation. Summarize forecast selection and grades without copying the episode or owner fields into the log.
+
 ## [0.2.1] - 2026-12-18
 ### Added
 - Configure Bayesian priors, probability bounds, decay, capacity, evidence history, ranking size and staleness under `extensions.agentic.inference.bayesian`. Use the same bounds for projected and observed updates.

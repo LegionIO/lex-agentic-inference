@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Affordance
           module Runners
             module Affordance
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -14,18 +17,22 @@ module Legion
                 log.debug "[affordance] capability: #{name} domain=#{domain}"
                 cap = field.register_capability(name: name, domain: domain, level: level)
                 if cap
+                  log.info { "action=register_capability total=#{field.capabilities.size}" }
                   { success: true, capability: name, capabilities: field.capabilities.size }
                 else
+                  log.warn('action=register_capability reason=limit_reached')
                   { success: false, reason: :limit_reached }
                 end
               end
 
               def set_environment(property:, value:, domain: :general, **)
-                log.debug "[affordance] env: #{property}=#{value}"
+                log.debug { "action=set_environment replacing=#{field.environment.key?(property)}" }
                 result = field.set_environment(property: property, value: value, domain: domain)
                 if result
+                  log.info { "action=set_environment properties=#{field.environment.size}" }
                   { success: true, property: property }
                 else
+                  log.warn('action=set_environment reason=limit_reached')
                   { success: false, reason: :limit_reached }
                 end
               end
@@ -38,8 +45,10 @@ module Legion
                   requires: requires, relevance: rel
                 )
                 if aff
+                  log.info { "action=detect_affordance affordance_id=#{aff.id}" }
                   { success: true, affordance: aff.to_h }
                 else
+                  log.warn('action=detect_affordance reason=invalid_or_full')
                   { success: false, reason: :invalid_or_full }
                 end
               end
@@ -52,16 +61,19 @@ module Legion
 
               def actionable_affordances(**)
                 items = field.actionable_affordances
+                log.debug { "action=actionable_affordances count=#{items.size}" }
                 { success: true, affordances: items, count: items.size }
               end
 
               def current_threats(**)
                 items = field.threats
+                log.debug { "action=current_threats count=#{items.size}" }
                 { success: true, threats: items, count: items.size }
               end
 
               def affordances_in_domain(domain:, **)
                 items = field.affordances_in(domain: domain)
+                log.debug { "action=affordances_in_domain count=#{items.size}" }
                 { success: true, affordances: items, count: items.size }
               end
 

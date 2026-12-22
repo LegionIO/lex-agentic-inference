@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Intuition
           module Helpers
             class IntuitionEngine
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :patterns, :heuristics, :history
@@ -20,6 +23,7 @@ module Legion
               end
 
               def learn_pattern(cue:, response:, domain: :general, strength: DEFAULT_CONFIDENCE)
+                log.debug { "action=learn_pattern patterns=#{@patterns.size} capacity=#{MAX_PATTERNS}" }
                 return nil if @patterns.size >= MAX_PATTERNS
 
                 @pattern_count += 1
@@ -46,6 +50,7 @@ module Legion
 
               def intuit(input_cue:, domain: nil)
                 matches = recognize(input_cue: input_cue, domain: domain)
+                log.debug { "action=intuit matches=#{matches.size}" }
                 return nil if matches.empty?
 
                 best = matches.first

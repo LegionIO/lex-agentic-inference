@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 require 'monitor'
 require 'legion/extensions/agentic/inference/settings'
 require 'legion/extensions/agentic/inference/hypothesis_testing/helpers/hypothesis'
@@ -11,6 +13,8 @@ module Legion
         module HypothesisTesting
           module Helpers
             class HypothesisEngine
+              include Legion::Logging::Helper
+
               def initialize(**)
                 @hypotheses = {}
                 # Helper callers retain the object returned by propose. Its
@@ -36,6 +40,7 @@ module Legion
                 limits = config[:hypothesis_testing]
                 prior = limits[:prior_default] if prior.nil?
                 domain = limits[:default_domain] if domain.nil?
+                log.debug { "action=propose prior=#{prior} capacity=#{limits[:max_hypotheses]}" }
                 h = Legion::Extensions::Agentic::Inference::HypothesisTesting::Helpers::Hypothesis.new(
                   description: description, domain: domain, prior: prior, lock: @lock
                 )
@@ -47,6 +52,7 @@ module Legion
               end
 
               def test_hypothesis(hypothesis_id:, evidence_strength:, supporting: true, evidence_id: nil, snapshot: false, **)
+                log.debug { "action=test_hypothesis has_evidence_id=#{!evidence_id.nil?} supporting=#{supporting == true}" }
                 @lock.synchronize do
                   h = @hypotheses[hypothesis_id]
                   return nil unless h

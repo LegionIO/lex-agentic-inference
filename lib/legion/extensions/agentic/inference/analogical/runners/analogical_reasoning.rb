@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,11 +9,13 @@ module Legion
         module Analogical
           module Runners
             module AnalogicalReasoning
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def create_analogy(source_domain:, target_domain:, mappings:, mapping_type: :relational, strength: nil, **)
                 unless Helpers::Constants::MAPPING_TYPES.include?(mapping_type)
+                  log.warn('action=create_analogy reason=invalid_mapping_type')
                   return { success: false, error: :invalid_mapping_type,
                            valid_types: Helpers::Constants::MAPPING_TYPES }
                 end
@@ -24,8 +28,8 @@ module Legion
                   strength:      strength
                 )
 
-                log.debug "[analogical_reasoning] created analogy id=#{analogy.id[0..7]} " \
-                          "#{source_domain}->#{target_domain} type=#{mapping_type}"
+                log.info "[analogical_reasoning] created analogy id=#{analogy.id} " \
+                         "#{source_domain}->#{target_domain} type=#{mapping_type}"
 
                 { success: true, analogy_id: analogy.id, source_domain: source_domain,
                   target_domain: target_domain, mapping_type: mapping_type,
@@ -41,8 +45,11 @@ module Legion
               def apply_analogy(analogy_id:, source_element:, **)
                 result = engine.apply_analogy(analogy_id: analogy_id, source_element: source_element)
 
-                log.debug "[analogical_reasoning] apply id=#{analogy_id[0..7]} " \
-                          "element=#{source_element} mapped=#{result[:mapped]}"
+                if result[:found]
+                  log.info { "action=apply_analogy analogy_id=#{analogy_id} mapped=#{result[:mapped]}" }
+                else
+                  log.warn { "action=apply_analogy analogy_id=#{analogy_id} reason=not_found" }
+                end
 
                 { success: true }.merge(result)
               end
@@ -61,8 +68,11 @@ module Legion
               def cross_domain_transfer(analogy_id:, source_knowledge:, **)
                 result = engine.cross_domain_transfer(analogy_id: analogy_id, source_knowledge: source_knowledge)
 
-                log.debug "[analogical_reasoning] transfer id=#{analogy_id[0..7]} " \
-                          "transferred=#{result[:transferred]} coverage=#{result[:coverage]&.round(2)}"
+                if result[:transferred]
+                  log.info { "action=cross_domain_transfer analogy_id=#{analogy_id} coverage=#{result[:coverage]&.round(2)}" }
+                else
+                  log.warn { "action=cross_domain_transfer analogy_id=#{analogy_id} reason=not_found" }
+                end
 
                 { success: true }.merge(result)
               end
@@ -70,8 +80,11 @@ module Legion
               def reinforce_analogy(analogy_id:, success:, **)
                 result = engine.reinforce_analogy(analogy_id: analogy_id, success: success)
 
-                log.debug "[analogical_reasoning] reinforce id=#{analogy_id[0..7]} " \
-                          "success=#{success} new_state=#{result[:state]}"
+                if result[:reinforced]
+                  log.info { "action=reinforce_analogy analogy_id=#{analogy_id} success=#{success} state=#{result[:state]}" }
+                else
+                  log.warn { "action=reinforce_analogy analogy_id=#{analogy_id} reason=not_found" }
+                end
 
                 { success: true }.merge(result)
               end

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module PredictiveProcessing
           module Helpers
             class PredictiveProcessor
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :models
@@ -112,6 +115,7 @@ module Legion
               end
 
               def determine_mode(free_energy, precision)
+                log.debug { "action=determine_mode free_energy=#{free_energy} precision=#{precision}" }
                 if free_energy > FREE_ENERGY_THRESHOLD && precision >= ACTIVE_INFERENCE_THRESHOLD
                   :hybrid
                 elsif free_energy > ACTIVE_INFERENCE_THRESHOLD

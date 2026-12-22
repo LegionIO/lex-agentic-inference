@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module CausalReasoning
           module Helpers
             class CausalGraph
+              include Legion::Logging::Helper
+
               def initialize
                 @variables  = {}
                 @edges      = {}
@@ -152,6 +156,7 @@ module Legion
 
               def prune_weak
                 weak_ids = @edges.select { |_, e| e.strength <= Constants::STRENGTH_FLOOR }.keys
+                log.debug { "action=prune_weak candidates=#{weak_ids.size} floor=#{Constants::STRENGTH_FLOOR}" }
                 weak_ids.each { |id| remove_edge(edge_id: id) }
                 weak_ids.size
               end

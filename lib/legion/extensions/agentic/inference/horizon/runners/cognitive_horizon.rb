@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Horizon
           module Runners
             module CognitiveHorizon
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -49,7 +52,7 @@ module Legion
                 before = horizon_engine.stress_level
                 horizon_engine.relieve_stress!(amount: amt)
                 after = horizon_engine.stress_level
-                log.debug "[cognitive_horizon] relieve_stress: #{before.round(2)} -> #{after.round(2)}"
+                log.info "[cognitive_horizon] relieve_stress: #{before.round(2)} -> #{after.round(2)}"
                 { relieved: true, before: before.round(10), after: after.round(10), amount: amt }
               end
 
@@ -61,7 +64,7 @@ module Legion
                   confidence:       confidence
                 )
                 msg = "[cognitive_horizon] add_projection: id=#{proj.id} distance=#{proj.horizon_distance.round(2)} construal=#{proj.construal_level}"
-                log.debug msg
+                log.info msg
                 proj.to_h
               end
 
@@ -90,6 +93,7 @@ module Legion
               end
 
               def horizon_status(**)
+                log.debug { "action=horizon_status projections=#{horizon_engine.projections.size}" }
                 { total_projections: horizon_engine.projections.size, report: horizon_engine.horizon_report }
               end
 

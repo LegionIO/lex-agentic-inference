@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module BeliefRevision
           module Helpers
             class BeliefNetwork
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :beliefs, :links, :history
@@ -44,6 +47,7 @@ module Legion
               end
 
               def link_beliefs(from_id:, to_id:, link_type:)
+                log.debug { "action=link_beliefs links=#{@links.size} capacity=#{MAX_LINKS}" }
                 return nil unless @beliefs.key?(from_id) && @beliefs.key?(to_id)
                 return nil unless LINK_TYPES.include?(link_type)
                 return nil if @links.size >= MAX_LINKS
@@ -142,7 +146,9 @@ module Legion
               end
 
               def apply_propagation(target, link_type, direction)
-                return if target.protected?
+                protected_belief = target.protected?
+                log.debug { "action=apply_propagation type=#{link_type} protected=#{protected_belief}" }
+                return if protected_belief
 
                 shift = propagation_shift(link_type, direction)
                 return if shift.zero?

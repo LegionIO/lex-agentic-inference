@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module PredictiveCoding
           module Helpers
             class GenerativeModel
+              include Legion::Logging::Helper
+
               attr_reader :model_id, :created_at
 
               def initialize(model_id: nil)
@@ -124,6 +128,7 @@ module Legion
                 # High error -> precision decreases; low error -> precision increases
                 signal    = 1.0 - error_magnitude
                 updated   = ema(current, signal, Constants::PRECISION_ALPHA)
+                log.debug { "action=update_precision previous=#{current} signal=#{signal} floor=#{Constants::PRECISION_FLOOR}" }
                 @precisions[domain] = [updated, Constants::PRECISION_FLOOR].max
               end
 

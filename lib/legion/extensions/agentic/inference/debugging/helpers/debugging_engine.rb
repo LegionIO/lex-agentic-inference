@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module Debugging
           module Helpers
             class DebuggingEngine
+              include Legion::Logging::Helper
+
               attr_reader :errors, :traces, :corrections
 
               def initialize
@@ -16,6 +20,7 @@ module Legion
               end
 
               def detect_error(error_type:, description:, severity:, source_phase:, confidence_at_detection:)
+                log.debug { "action=detect_error count=#{@errors.size} limit=#{Constants::MAX_ERRORS}" }
                 return nil unless Constants::ERROR_TYPES.include?(error_type)
                 return nil if @errors.size >= Constants::MAX_ERRORS
 

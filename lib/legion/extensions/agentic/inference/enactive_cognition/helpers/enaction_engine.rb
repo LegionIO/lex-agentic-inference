@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module EnactiveCognition
           module Helpers
             class EnactionEngine
+              include Legion::Logging::Helper
+
               attr_reader :couplings
 
               def initialize
@@ -108,6 +112,7 @@ module Legion
               def prune_to_limit
                 return unless @couplings.size >= SensorimotorLoop::MAX_COUPLINGS
 
+                log.debug { "action=prune_to_limit reason=capacity count=#{@couplings.size}" }
                 weakest = @couplings.values.sort_by(&:coupling_strength).first(10)
                 weakest.each { |lp| @couplings.delete(lp.id) }
               end

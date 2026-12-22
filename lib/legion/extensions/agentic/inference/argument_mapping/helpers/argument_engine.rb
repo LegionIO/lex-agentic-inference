@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module ArgumentMapping
           module Helpers
             class ArgumentEngine
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :arguments, :history
@@ -17,46 +20,65 @@ module Legion
               end
 
               def create_argument(claim:, domain: :general, warrant: nil, qualifier: :presumably)
-                return { success: false, reason: :max_arguments_reached } if @arguments.size >= MAX_ARGUMENTS
+                if @arguments.size >= MAX_ARGUMENTS
+                  log.warn('action=create_argument reason=max_arguments_reached')
+                  return { success: false, reason: :max_arguments_reached }
+                end
 
                 id       = generate_id('arg')
                 argument = Argument.new(id: id, claim: claim, domain: domain,
                                         warrant: warrant, qualifier: qualifier)
                 @arguments[id] = argument
                 add_history(type: :created, argument_id: id, claim: claim, domain: domain)
+                log.info { "action=create_argument argument_id=#{argument.id}" }
                 { success: true, argument: argument.to_h }
               end
 
               def add_ground(argument_id:, ground:)
                 argument = @arguments[argument_id]
-                return { success: false, reason: :not_found } unless argument
+                unless argument
+                  log.warn('action=add_ground reason=not_found')
+                  return { success: false, reason: :not_found }
+                end
 
                 argument.add_ground(ground: ground)
                 add_history(type: :ground_added, argument_id: argument_id)
+                log.info { "action=add_ground argument_id=#{argument.id}" }
                 { success: true, argument: argument.to_h }
               end
 
               def add_backing(argument_id:, backing:)
                 argument = @arguments[argument_id]
-                return { success: false, reason: :not_found } unless argument
+                unless argument
+                  log.warn('action=add_backing reason=not_found')
+                  return { success: false, reason: :not_found }
+                end
 
                 argument.add_backing(backing: backing)
                 add_history(type: :backing_added, argument_id: argument_id)
+                log.info { "action=add_backing argument_id=#{argument.id}" }
                 { success: true, argument: argument.to_h }
               end
 
               def add_rebuttal(argument_id:, content:, impact: 0.5)
                 argument = @arguments[argument_id]
-                return { success: false, reason: :not_found } unless argument
+                unless argument
+                  log.warn('action=add_rebuttal reason=not_found')
+                  return { success: false, reason: :not_found }
+                end
 
                 argument.add_rebuttal(content: content, impact: impact)
                 add_history(type: :rebuttal_added, argument_id: argument_id, impact: impact)
+                log.info { "action=add_rebuttal argument_id=#{argument.id}" }
                 { success: true, argument: argument.to_h }
               end
 
               def assess_argument(argument_id:)
                 argument = @arguments[argument_id]
-                return { success: false, reason: :not_found } unless argument
+                unless argument
+                  log.warn('action=assess_argument reason=not_found')
+                  return { success: false, reason: :not_found }
+                end
 
                 {
                   success:        true,

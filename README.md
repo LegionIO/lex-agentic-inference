@@ -5,7 +5,7 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 ## Overview
 
 **Gem**: `lex-agentic-inference`
-**Version**: 0.2.1
+**Version**: 0.2.2
 **Namespace**: `Legion::Extensions::Agentic::Inference`
 
 ## Sub-Modules
@@ -85,6 +85,12 @@ Use one observation per conversation and unique event IDs. When working with mix
 Omit both owner fields for unscoped rows. A partial scope or a blank or non-string owner returns `status: :invalid_input` and `error: :invalid_scope` with zero samples. A valid scope without eligible forecasts returns `status: :insufficient_evidence`.
 
 Precision uses only issued forecasts. Coverage uses all observed opportunities, including abstentions. Baseline comparisons and lift use only opportunities on which both methods forecast. Missing denominators yield `nil`. A withheld `candidate` receives a separate diagnostic grade without changing the official results. Legacy rows without anchor metadata can contribute historical precision but cannot invent baseline comparisons.
+
+## Operational logging
+
+Inference uses the existing `Legion::Logging` level. At `debug`, inspect actor intervals, capacity checks, ranking limits and evidence selection. At `info`, follow a prediction or hypothesis by its full ID from creation to resolution. A `warn` explains a rejected grade, missing target or invalid input.
+
+For forecast evaluation, compare the supplied, eligible and independent counts in `action=select_forecasts` with the evaluated, hit and paired counts in `action=evaluate_forecasts`. Insufficient evidence stays at debug level. These summaries omit episode contents and owner fields.
 
 ## Inference settings
 

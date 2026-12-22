@@ -18,7 +18,9 @@ module Legion
               end
 
               def time
-                30
+                seconds = 30
+                log.debug { "action=schedule runner=#{runner_function} interval_seconds=#{seconds}" }
+                seconds
               end
 
               def run_now?

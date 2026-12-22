@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module ExpectationViolation
           module Runners
             module ExpectationViolation
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -17,22 +20,27 @@ module Legion
                   expected_value: expected_value || Helpers::Constants::DEFAULT_EXPECTATION,
                   tolerance:      tolerance
                 )
-                log.debug "[expectation_violation] create id=#{exp.id[0..7]} " \
-                          "ctx=#{context} expected=#{exp.expected_value}"
+                log.info { "action=create_expectation expectation_id=#{exp.id} tolerance=#{tolerance}" }
                 { success: true, expectation: exp.to_h }
               end
 
               def evaluate_expectation(expectation_id:, actual_value:, **)
                 result = engine.evaluate_against(expectation_id: expectation_id, actual_value: actual_value)
-                log.debug "[expectation_violation] evaluate id=#{expectation_id[0..7]} " \
-                          "violated=#{result[:violated]} type=#{result[:type]}"
+                if result[:success]
+                  log.info { "action=evaluate_expectation expectation_id=#{expectation_id} violated=#{result[:violated]} type=#{result[:type]}" }
+                else
+                  log.warn { "action=evaluate_expectation expectation_id=#{expectation_id} reason=not_found" }
+                end
                 result
               end
 
               def adapt_expectation_value(expectation_id:, actual_value:, **)
                 result = engine.adapt_expectation(expectation_id: expectation_id, actual_value: actual_value)
-                log.debug "[expectation_violation] adapt id=#{expectation_id[0..7]} " \
-                          "new=#{result[:new_expected]}"
+                if result[:success]
+                  log.info { "action=adapt_expectation_value expectation_id=#{expectation_id} adapted=true" }
+                else
+                  log.warn { "action=adapt_expectation_value expectation_id=#{expectation_id} reason=not_found" }
+                end
                 result
               end
 
@@ -61,7 +69,7 @@ module Legion
                 log.debug "[expectation_violation] decay_violations pruned=#{pruned} threshold=#{threshold_seconds}s"
                 { success: true, pruned: pruned }
               rescue StandardError => e
-                log.error "[expectation_violation] decay_violations error=#{e.message}"
+                handle_exception(e, level: :warn, operation: :decay_violations)
                 { success: false, error: e.message }
               end
 

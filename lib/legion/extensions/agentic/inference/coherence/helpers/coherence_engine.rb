@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Coherence
           module Helpers
             class CoherenceEngine
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :propositions, :history
@@ -66,6 +69,7 @@ module Legion
               end
 
               def maximize_coherence
+                log.debug { "action=maximize_coherence propositions=#{@propositions.size}" }
                 return { success: true, iterations: 0, proposition_count: 0 } if @propositions.empty?
 
                 @propositions.each_value { |prop| adjust_proposition(prop) }

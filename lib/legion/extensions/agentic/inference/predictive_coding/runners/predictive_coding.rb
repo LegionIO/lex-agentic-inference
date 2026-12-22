@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 require 'securerandom'
 
 module Legion
@@ -9,6 +11,7 @@ module Legion
         module PredictiveCoding
           module Runners
             module PredictiveCoding
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -77,14 +80,14 @@ module Legion
 
                 prune_active_inferences
 
-                log.debug "[predictive_coding] register_active_inference domain=#{domain} id=#{inference_id[0..7]}"
+                log.info "[predictive_coding] register_active_inference domain=#{domain} id=#{inference_id}"
                 { success: true, inference_id: inference_id, domain: domain, status: :pending }
               end
 
               def resolve_active_inference(domain:, action:, actual_outcome:, inference_id: nil, **)
                 record = find_inference(domain, action, inference_id)
                 unless record
-                  log.debug "[predictive_coding] resolve_active_inference not found domain=#{domain}"
+                  log.warn "[predictive_coding] resolve_active_inference not found domain=#{domain}"
                   return { success: false, reason: :not_found }
                 end
 
@@ -101,7 +104,7 @@ module Legion
                 record[:error_magnitude]  = error.error_magnitude
 
                 log.info "[predictive_coding] resolve_active_inference domain=#{domain} " \
-                         "error=#{error.error_magnitude.round(3)} id=#{record[:inference_id][0..7]}"
+                         "error=#{error.error_magnitude.round(3)} id=#{record[:inference_id]}"
 
                 {
                   success:         true,
@@ -120,6 +123,7 @@ module Legion
               end
 
               def predictive_coding_stats(**)
+                log.debug { "action=predictive_coding_stats active_inferences=#{active_inferences.size}" }
                 {
                   success:            true,
                   model:              generative_model.to_h,
