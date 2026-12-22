@@ -45,15 +45,15 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 | Actor | Interval | What It Does |
 |-------|----------|--------------|
 | `Abductive::Actor::UpdateAbductiveReasoning` | Every 60s | Prunes low-probability hypotheses |
-| `Affordance::Actors::Scan` | interval | Scans for available affordances in current context |
+| `Affordance::Actor::Scan` | Every 30s | Calls `update_affordances` to decay existing affordances |
 | `BeliefRevision::Actor::UpdateBeliefRevision` | Every 120s | AGM contraction on low-confidence beliefs |
 | `Coherence::Actor::UpdateCognitiveCoherence` | Every 120s | Recomputes coherence scores across belief graph |
 | `ExpectationViolation::Actor::DecayViolations` | Every 300s | Decays stale expectation violation records |
 | `FreeEnergy::Actor::UpdateFreeEnergy` | Every 30s | Minimizes free energy — updates variational estimates |
-| `Horizon::Actors::Adjust` | interval | Adjusts reasoning horizon bounds |
+| `Horizon::Actor::Adjust` | Every 60s | Calls `horizon_status` to report current projections |
 | `Momentum::Actor::UpdateCognitiveMomentum` | Every 60s | Decays inference momentum, updates continuation bias |
 | `Prediction::Actor::ExpirePredictions` | Every 300s by default | Calls `expire_stale_predictions` for the runner's unscoped predictions |
-| `PredictiveCoding::Actors::Decay` | interval | Decays precision weights in predictive coding hierarchy |
+| `PredictiveCoding::Actor::Decay` | Every 60s | Calls `update_predictive_coding` to prune resolved inferences |
 | `RealityTesting::Actor::DecayBeliefs` | Every 300s | Decays beliefs that are no longer supported by evidence |
 
 ## Installation
