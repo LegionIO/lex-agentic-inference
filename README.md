@@ -5,7 +5,7 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 ## Overview
 
 **Gem**: `lex-agentic-inference`
-**Version**: 0.2.2
+**Version**: 0.2.3
 **Namespace**: `Legion::Extensions::Agentic::Inference`
 
 ## Sub-Modules
@@ -107,6 +107,7 @@ The settings below live under `extensions.agentic.inference`. Loading the evalua
 | `bayesian` | `likelihood_floor: 0.001`, `likelihood_ceiling: 0.999` | Bound the likelihood used for both information gain and actual evidence. Surprise uses the floor and is zero for a certain observation. |
 | `confidence_thresholds` | `certain: 0.9`, `confident: 0.7`, `leaning: 0.5`, `uncertain: 0.3` | Set the inclusive lower bound for each confidence label. Lower scores are `doubtful` for Bayesian beliefs and `agnostic` for hypotheses. These labels do not affect verdicts. |
 | `forecast_evaluation` | `max_episodes: 256`, `horizon_seconds: 3600` | Reject an entire batch over budget. Include observations through the exact deadline. |
+| `expectation_violation` | `decay_interval_seconds: 300`, `threshold_seconds: 3600` | Each sweep removes only violations older than the threshold. An explicit `threshold_seconds:` overrides it for one call. Invalid configuration returns a failure from `decay_violations` without pruning. |
 | `prediction` | `max_predictions: 1024`, `max_outcomes: 500` | Retain predictions and grades separately for each owner. |
 | `prediction` | `accuracy_window: 100`, `recent_limit: 20` | Set the default number of outcomes for accuracy and recent feedback. Explicit query sizes stay within retained history. |
 | `prediction` | `horizon_seconds: 3600`, `confidence_min: 0.65` | Set the lifetime and action threshold for newly issued predictions. |

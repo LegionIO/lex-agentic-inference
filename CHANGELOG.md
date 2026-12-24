@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.3] - 2026-12-24
+### Added
+- Configure `expectation_violation.threshold_seconds` separately from its sweep interval. Retain the one-hour default and explicit per-call thresholds. Invalid configured values leave existing violations intact.
+
 ## [0.2.2] - 2026-12-22
 ### Added
 - Make the ten remaining Inference timers configurable under their component settings. Validate positive whole seconds before scheduling and keep all prior defaults and targets.

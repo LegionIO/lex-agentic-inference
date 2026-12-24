@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/logging'
+require 'legion/extensions/agentic/inference/settings'
 
 module Legion
   module Extensions
@@ -12,6 +13,9 @@ module Legion
               include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
+
+              UNSPECIFIED = Object.new.freeze
+              private_constant :UNSPECIFIED
 
               def create_expectation(context:, domain:, expected_value: nil, tolerance: 0.2, **)
                 exp = engine.create_expectation(
@@ -63,7 +67,13 @@ module Legion
                 { success: true, expectations: exps.map(&:to_h), count: exps.size }
               end
 
-              def decay_violations(threshold_seconds: 3600, **)
+              def decay_violations(threshold_seconds: UNSPECIFIED, **)
+                if threshold_seconds.equal?(UNSPECIFIED)
+                  config = Legion::Extensions::Agentic::Inference.settings
+                  Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :expectation_violation)
+                  threshold_seconds = config[:expectation_violation][:threshold_seconds]
+                end
+
                 cutoff = Time.now.utc - threshold_seconds
                 pruned = engine.prune_stale_violations(cutoff: cutoff)
                 log.debug "[expectation_violation] decay_violations pruned=#{pruned} threshold=#{threshold_seconds}s"
