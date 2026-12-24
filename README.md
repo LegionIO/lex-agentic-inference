@@ -42,19 +42,21 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 
 ## Actors
 
-| Actor | Interval | What It Does |
-|-------|----------|--------------|
-| `Abductive::Actor::UpdateAbductiveReasoning` | Every 60s | Prunes low-probability hypotheses |
-| `Affordance::Actor::Scan` | Every 30s | Calls `update_affordances` to decay existing affordances |
-| `BeliefRevision::Actor::UpdateBeliefRevision` | Every 120s | AGM contraction on low-confidence beliefs |
-| `Coherence::Actor::UpdateCognitiveCoherence` | Every 120s | Recomputes coherence scores across belief graph |
-| `ExpectationViolation::Actor::DecayViolations` | Every 300s | Decays stale expectation violation records |
-| `FreeEnergy::Actor::UpdateFreeEnergy` | Every 30s | Minimizes free energy — updates variational estimates |
-| `Horizon::Actor::Adjust` | Every 60s | Calls `horizon_status` to report current projections |
-| `Momentum::Actor::UpdateCognitiveMomentum` | Every 60s | Decays inference momentum, updates continuation bias |
-| `Prediction::Actor::ExpirePredictions` | Every 300s by default | Calls `expire_stale_predictions` for the runner's unscoped predictions |
-| `PredictiveCoding::Actor::Decay` | Every 60s | Calls `update_predictive_coding` to prune resolved inferences |
-| `RealityTesting::Actor::DecayBeliefs` | Every 300s | Decays beliefs that are no longer supported by evidence |
+Set positive whole seconds under `extensions.agentic.inference`. Each actor reads its interval at startup. Restart the timer to apply an interval change.
+
+| Actor | Default | Component setting | What It Does |
+|-------|---------|-------------------|--------------|
+| `Abductive::Actor::UpdateAbductiveReasoning` | 60s | `abductive.update_interval_seconds` | Prunes low-probability hypotheses |
+| `Affordance::Actor::Scan` | 30s | `affordance.scan_interval_seconds` | Calls `update_affordances` to decay existing affordances |
+| `BeliefRevision::Actor::UpdateBeliefRevision` | 120s | `belief_revision.update_interval_seconds` | AGM contraction on low-confidence beliefs |
+| `Coherence::Actor::UpdateCognitiveCoherence` | 120s | `coherence.update_interval_seconds` | Recomputes coherence scores across belief graph |
+| `ExpectationViolation::Actor::DecayViolations` | 300s | `expectation_violation.decay_interval_seconds` | Decays stale expectation violation records |
+| `FreeEnergy::Actor::UpdateFreeEnergy` | 30s | `free_energy.update_interval_seconds` | Minimizes free energy — updates variational estimates |
+| `Horizon::Actor::Adjust` | 60s | `horizon.adjust_interval_seconds` | Calls `horizon_status` to report current projections |
+| `Momentum::Actor::UpdateCognitiveMomentum` | 60s | `momentum.update_interval_seconds` | Decays inference momentum, updates continuation bias |
+| `Prediction::Actor::ExpirePredictions` | 300s | `prediction.expiration_interval_seconds` | Calls `expire_stale_predictions` for the runner's unscoped predictions |
+| `PredictiveCoding::Actor::Decay` | 60s | `predictive_coding.decay_interval_seconds` | Calls `update_predictive_coding` to prune resolved inferences |
+| `RealityTesting::Actor::DecayBeliefs` | 300s | `reality_testing.decay_interval_seconds` | Decays beliefs that are no longer supported by evidence |
 
 ## Installation
 

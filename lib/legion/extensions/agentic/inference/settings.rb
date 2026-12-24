@@ -10,8 +10,34 @@ module Legion
         # Resolve the extension's native settings on its owning module.
         extend Legion::Settings::Helper
 
+        # These sections contain only positive integer counts or durations.
+        COUNT_FIELDS = {
+          abductive:             [:update_interval_seconds].freeze,
+          affordance:            [:scan_interval_seconds].freeze,
+          belief_revision:       [:update_interval_seconds].freeze,
+          coherence:             [:update_interval_seconds].freeze,
+          expectation_violation: [:decay_interval_seconds].freeze,
+          free_energy:           [:update_interval_seconds].freeze,
+          horizon:               [:adjust_interval_seconds].freeze,
+          momentum:              [:update_interval_seconds].freeze,
+          predictive_coding:     [:decay_interval_seconds].freeze,
+          reality_testing:       [:decay_interval_seconds].freeze,
+          forecast_evaluation:   %i[max_episodes horizon_seconds].freeze
+        }.freeze
+        private_constant :COUNT_FIELDS
+
         def self.default_settings(**)
           {
+            abductive:             { update_interval_seconds: 60 },
+            affordance:            { scan_interval_seconds: 30 },
+            belief_revision:       { update_interval_seconds: 120 },
+            coherence:             { update_interval_seconds: 120 },
+            expectation_violation: { decay_interval_seconds: 300 },
+            free_energy:           { update_interval_seconds: 30 },
+            horizon:               { adjust_interval_seconds: 60 },
+            momentum:              { update_interval_seconds: 60 },
+            predictive_coding:     { decay_interval_seconds: 60 },
+            reality_testing:       { decay_interval_seconds: 300 },
             bayesian:              {
               max_hypotheses: 200, max_history: 300, ranking_limit: 5, stale_seconds: 120,
               prior_default: 0.5, decay_rate: 0.01, prior_floor: 0.001, prior_ceiling: 0.999,
@@ -56,8 +82,6 @@ module Legion
             validate_confidence_thresholds!(values: config[:confidence_thresholds])
           when :confidence_thresholds
             validate_confidence_thresholds!(values: values)
-          when :forecast_evaluation
-            counts!(section: section, values: values, fields: %i[max_episodes horizon_seconds])
           when :prediction
             counts!(section: section, values: values,
                     fields: %i[max_predictions max_outcomes accuracy_window recent_limit horizon_seconds expiration_interval_seconds])
@@ -78,7 +102,8 @@ module Legion
 
             validate_confidence_thresholds!(values: config[:confidence_thresholds])
           else
-            raise ArgumentError, 'unknown inference section'
+            fields = COUNT_FIELDS.fetch(section) { raise ArgumentError, 'unknown inference section' }
+            counts!(section: section, values: values, fields: fields)
           end
           nil
         end

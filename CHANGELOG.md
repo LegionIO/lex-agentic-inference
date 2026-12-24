@@ -2,6 +2,7 @@
 
 ## [0.2.2] - 2026-12-22
 ### Added
+- Make the ten remaining Inference timers configurable under their component settings. Validate positive whole seconds before scheduling and keep all prior defaults and targets.
 - Trace actor schedules, evidence selection, ranking and capacity decisions with the native framework logger.
 - Log completed predictions, grades, belief revisions and other state changes at info level. Report refused operations and handled errors at warning level.
 - Keep complete prediction and hypothesis IDs for correlation. Summarize forecast selection and grades without copying the episode or owner fields into the log.
