@@ -14,6 +14,17 @@ require 'legion/extensions/agentic/inference/predictive_coding/actors/decay'
 require 'legion/extensions/agentic/inference/reality_testing/actors/decay_beliefs'
 
 RSpec.describe Legion::Extensions::Agentic::Inference do
+  it 'schedules expectation cleanup independently of an invalid retention threshold' do
+    actor = Legion::Extensions::Agentic::Inference::ExpectationViolation::Actor::DecayViolations.allocate
+    policy = { decay_interval_seconds: 17, threshold_seconds: 0 }
+    Legion::Settings.with_overlay(extensions: { agentic: { inference: { expectation_violation: policy } } }) do
+      expect(actor.time).to eq(17)
+      expect { described_class.validate_settings!(config: described_class.settings, section: :expectation_violation) }
+        .to raise_error(ArgumentError, /threshold_seconds/)
+    end
+    expect(actor.time).to eq(300)
+  end
+
   it 'rejects unrecognized sections even if they contain a valid timer value' do
     config = { unknown: { update_interval_seconds: 42 } }
     expect { described_class.validate_settings!(config: config, section: :unknown) }.to raise_error(ArgumentError, /unknown inference section/)

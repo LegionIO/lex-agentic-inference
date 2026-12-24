@@ -70,8 +70,11 @@ module Legion
               def decay_violations(threshold_seconds: UNSPECIFIED, **)
                 if threshold_seconds.equal?(UNSPECIFIED)
                   config = Legion::Extensions::Agentic::Inference.settings
-                  Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :expectation_violation)
-                  threshold_seconds = config[:expectation_violation][:threshold_seconds]
+                  policy = config[:expectation_violation] if config.is_a?(Hash)
+                  threshold_seconds = policy[:threshold_seconds] if policy.is_a?(Hash)
+                  unless threshold_seconds.is_a?(Integer) && threshold_seconds.positive?
+                    raise ArgumentError, 'expectation_violation.threshold_seconds must be a positive integer'
+                  end
                 end
 
                 cutoff = Time.now.utc - threshold_seconds

@@ -20,8 +20,12 @@ module Legion
 
               def time(**)
                 config = Legion::Extensions::Agentic::Inference.settings
-                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :expectation_violation)
-                seconds = config[:expectation_violation][:decay_interval_seconds]
+                policy = config[:expectation_violation] if config.is_a?(Hash)
+                seconds = policy[:decay_interval_seconds] if policy.is_a?(Hash)
+                unless seconds.is_a?(Integer) && seconds.positive?
+                  raise ArgumentError, 'expectation_violation.decay_interval_seconds must be a positive integer'
+                end
+
                 log.debug { "action=schedule runner=#{runner_function} interval_seconds=#{seconds}" }
                 seconds
               end

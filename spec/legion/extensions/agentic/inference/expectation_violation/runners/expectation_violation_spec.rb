@@ -83,6 +83,15 @@ RSpec.describe Legion::Extensions::Agentic::Inference::ExpectationViolation::Run
       expect(Legion::Extensions::Agentic::Inference.settings[:expectation_violation][:threshold_seconds]).to eq(3600)
     end
 
+    it 'uses the current retention threshold for a manual sweep even when the timer cannot start' do
+      allow(Time).to receive(:now).and_return(created_at + 31)
+      policy = { decay_interval_seconds: 0, threshold_seconds: 30 }
+      Legion::Settings.with_overlay(extensions: { agentic: { inference: { expectation_violation: policy } } }) do
+        expect(client.decay_violations(threshold_seconds: 60)).to eq(success: true, pruned: 0)
+        expect(client.decay_violations).to eq(success: true, pruned: 1)
+      end
+    end
+
     it 'reports invalid configured thresholds without pruning' do
       allow(Time).to receive(:now).and_return(created_at + 3601)
       allow(client).to receive(:handle_exception)
