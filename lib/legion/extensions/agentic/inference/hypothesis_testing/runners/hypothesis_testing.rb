@@ -62,7 +62,12 @@ module Legion
                   return { found: false }
                 end
 
-                log.debug "[hypothesis_testing] evaluated #{hypothesis_id} status=#{row[:status]}"
+                message = "[hypothesis_testing] evaluated #{hypothesis_id} status=#{row[:status]}"
+                if %i[confirmed disconfirmed].include?(row[:status])
+                  log.info message
+                else
+                  log.debug message
+                end
                 row.slice(:status, :posterior, :confidence_label, :evidence_count).merge(found: true, hypothesis_id: row[:id])
               end
 

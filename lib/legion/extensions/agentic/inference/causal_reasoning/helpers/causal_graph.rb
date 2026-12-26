@@ -155,8 +155,9 @@ module Legion
               end
 
               def prune_weak
-                weak_ids = @edges.select { |_, e| e.strength <= Constants::STRENGTH_FLOOR }.keys
-                log.debug { "action=prune_weak candidates=#{weak_ids.size} floor=#{Constants::STRENGTH_FLOOR}" }
+                floor = Legion::Extensions::Agentic::Inference::CausalReasoning::Helpers::Constants::STRENGTH_FLOOR
+                weak_ids = @edges.select { |_, e| e.strength <= floor }.keys
+                log.debug { "action=prune_weak candidates=#{weak_ids.size} floor=#{floor}" }
                 weak_ids.each { |id| remove_edge(edge_id: id) }
                 weak_ids.size
               end

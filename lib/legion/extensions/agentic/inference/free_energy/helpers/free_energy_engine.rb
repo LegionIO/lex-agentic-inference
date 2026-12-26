@@ -21,8 +21,9 @@ module Legion
               end
 
               def add_belief(content:, domain: :general, prediction: {}, precision: DEFAULT_PRECISION)
-                log.debug { "action=add_belief beliefs=#{@beliefs.size} capacity=#{MAX_BELIEFS}" }
-                return nil if @beliefs.size >= MAX_BELIEFS
+                capacity = Legion::Extensions::Agentic::Inference::FreeEnergy::Helpers::Constants::MAX_BELIEFS
+                log.debug { "action=add_belief beliefs=#{@beliefs.size} capacity=#{capacity}" }
+                return nil if @beliefs.size >= capacity
 
                 @belief_count += 1
                 belief = Belief.new(
@@ -51,7 +52,7 @@ module Legion
                 return nil unless belief
 
                 unless belief.last_observation
-                  log.debug('action=minimize_perceptual reason=missing_observation')
+                  log.warn('action=minimize_perceptual reason=missing_observation')
                   return nil
                 end
 
@@ -78,6 +79,8 @@ module Legion
                 case mode
                 when :perceptual then minimize_perceptual(belief_id: belief_id)
                 when :active     then minimize_active(belief_id: belief_id)
+                else
+                  log.warn { "action=minimize reason=unsupported_mode mode=#{mode}" }
                 end
               end
 

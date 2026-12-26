@@ -20,9 +20,10 @@ module Legion
               end
 
               def detect_error(error_type:, description:, severity:, source_phase:, confidence_at_detection:)
-                log.debug { "action=detect_error count=#{@errors.size} limit=#{Constants::MAX_ERRORS}" }
+                limit = Legion::Extensions::Agentic::Inference::Debugging::Helpers::Constants::MAX_ERRORS
+                log.debug { "action=detect_error count=#{@errors.size} limit=#{limit}" }
                 return nil unless Constants::ERROR_TYPES.include?(error_type)
-                return nil if @errors.size >= Constants::MAX_ERRORS
+                return nil if @errors.size >= limit
 
                 err = ReasoningError.new(
                   error_type:              error_type,

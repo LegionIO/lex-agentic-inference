@@ -112,7 +112,7 @@ module Legion
               def cognitive_density_map(engine: nil, **)
                 eng = engine || gravity_engine
                 density_map = eng.cognitive_density_map
-                log.debug { "action=cognitive_density_map domains=#{density_map.size}" }
+                log.debug { "action=cognitive_density_map attractors=#{density_map.size}" }
                 { success: true, density_map: density_map }
               end
 

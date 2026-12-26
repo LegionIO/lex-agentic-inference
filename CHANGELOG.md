@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.5] - 2026-12-26
+### Fixed
+- Fully qualify inference capacity constants and exercise native logging through real helper resolution.
+- Report specific free-energy minimization refusals, terminal hypothesis evaluations at info level, and attractor cardinality in density-map traces.
+
 ## [0.2.4] - 2026-12-24
 ### Fixed
 - Validate the expectation violation timer interval at startup and the retention threshold at sweep time. A bad interval no longer blocks a manual sweep, and an invalid threshold leaves records intact until corrected.

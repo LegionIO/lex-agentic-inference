@@ -47,7 +47,8 @@ module Legion
               end
 
               def link_beliefs(from_id:, to_id:, link_type:)
-                log.debug { "action=link_beliefs links=#{@links.size} capacity=#{MAX_LINKS}" }
+                capacity = Legion::Extensions::Agentic::Inference::BeliefRevision::Helpers::Constants::MAX_LINKS
+                log.debug { "action=link_beliefs links=#{@links.size} capacity=#{capacity}" }
                 return nil unless @beliefs.key?(from_id) && @beliefs.key?(to_id)
                 return nil unless LINK_TYPES.include?(link_type)
                 return nil if @links.size >= MAX_LINKS

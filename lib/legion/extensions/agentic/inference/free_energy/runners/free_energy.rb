@@ -45,7 +45,7 @@ module Legion
               def minimize_free_energy(belief_id:, mode: :perceptual, **)
                 result = engine.minimize(belief_id: belief_id, mode: mode)
                 unless result
-                  log.warn('action=minimize_free_energy reason=not_found')
+                  log.warn('action=minimize_free_energy reason=minimize_failed')
                   return { success: false, reason: :not_found }
                 end
 

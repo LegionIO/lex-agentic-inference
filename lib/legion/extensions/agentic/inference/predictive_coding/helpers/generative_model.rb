@@ -124,12 +124,13 @@ module Legion
               end
 
               def update_precision(domain, error_magnitude)
+                floor = Legion::Extensions::Agentic::Inference::PredictiveCoding::Helpers::Constants::PRECISION_FLOOR
                 current   = @precisions.fetch(domain, Constants::DEFAULT_PRECISION)
                 # High error -> precision decreases; low error -> precision increases
                 signal    = 1.0 - error_magnitude
                 updated   = ema(current, signal, Constants::PRECISION_ALPHA)
-                log.debug { "action=update_precision previous=#{current} signal=#{signal} floor=#{Constants::PRECISION_FLOOR}" }
-                @precisions[domain] = [updated, Constants::PRECISION_FLOOR].max
+                log.debug { "action=update_precision previous=#{current} signal=#{signal} floor=#{floor}" }
+                @precisions[domain] = [updated, floor].max
               end
 
               def update_domain_model(domain, actual)

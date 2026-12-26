@@ -35,7 +35,8 @@ module Legion
               end
 
               def detect_affordance(action:, domain:, affordance_type:, requires: [], relevance: DEFAULT_RELEVANCE)
-                log.debug { "action=detect_affordance count=#{@affordances.size} limit=#{MAX_AFFORDANCES}" }
+                limit = Legion::Extensions::Agentic::Inference::Affordance::Helpers::Constants::MAX_AFFORDANCES
+                log.debug { "action=detect_affordance count=#{@affordances.size} limit=#{limit}" }
                 return nil unless AFFORDANCE_TYPES.include?(affordance_type)
                 return nil if @affordances.size >= MAX_AFFORDANCES
 
