@@ -22,12 +22,15 @@ module Legion
               def propose_hypothesis(description:, domain: nil, identity: nil, agent_id: nil, prior: nil, **)
                 engine = hypothesis_engine(identity: identity, agent_id: agent_id)
                 row = engine.propose(description: description, domain: domain, prior: prior, snapshot: true)
-                log.debug "[hypothesis_testing] proposed id=#{row[:id][0..7]} prior=#{row[:prior]}"
+                log.info "[hypothesis_testing] proposed id=#{row[:id]} prior=#{row[:prior]}"
                 row.slice(:description, :domain, :prior, :posterior, :status, :confidence_label).merge(hypothesis_id: row[:id])
               end
 
               def test_hypothesis(hypothesis_id:, evidence_strength:, supporting: true, evidence_id: nil, identity: nil, agent_id: nil, **)
-                return { tested: false, reason: :missing_evidence_id } if evidence_id.nil? && !(agent_id.nil? && identity.nil?)
+                if evidence_id.nil? && !(agent_id.nil? && identity.nil?)
+                  log.warn('action=test_hypothesis reason=missing_evidence_id')
+                  return { tested: false, reason: :missing_evidence_id }
+                end
 
                 row = hypothesis_engine(identity: identity, agent_id: agent_id).test_hypothesis(
                   hypothesis_id:     hypothesis_id,
@@ -36,14 +39,17 @@ module Legion
                   supporting:        supporting,
                   snapshot:          true
                 )
-                return { tested: false, reason: row } if row.is_a?(Symbol)
+                if row.is_a?(Symbol)
+                  log.warn { "action=test_hypothesis reason=#{row}" }
+                  return { tested: false, reason: row }
+                end
 
                 unless row
-                  log.debug '[hypothesis_testing] test failed: hypothesis not found'
+                  log.warn '[hypothesis_testing] test failed: hypothesis not found'
                   return { tested: false, reason: :not_found }
                 end
 
-                log.info "[hypothesis_testing] tested #{hypothesis_id[0..7]} " \
+                log.info "[hypothesis_testing] tested #{hypothesis_id} " \
                          "supporting=#{supporting} strength=#{evidence_strength} " \
                          "posterior=#{row[:posterior].round(4)} status=#{row[:status]}"
                 row.slice(:posterior, :evidence_count, :status, :confidence_label).merge(tested: true, hypothesis_id: row[:id])
@@ -52,11 +58,16 @@ module Legion
               def evaluate_hypothesis(hypothesis_id:, identity: nil, agent_id: nil, **)
                 row = hypothesis_engine(identity: identity, agent_id: agent_id).evaluate(hypothesis_id: hypothesis_id, snapshot: true)
                 unless row
-                  log.debug '[hypothesis_testing] evaluate failed: hypothesis not found'
+                  log.warn '[hypothesis_testing] evaluate failed: hypothesis not found'
                   return { found: false }
                 end
 
-                log.debug "[hypothesis_testing] evaluated #{hypothesis_id[0..7]} status=#{row[:status]}"
+                message = "[hypothesis_testing] evaluated #{hypothesis_id} status=#{row[:status]}"
+                if %i[confirmed disconfirmed].include?(row[:status])
+                  log.info message
+                else
+                  log.debug message
+                end
                 row.slice(:status, :posterior, :confidence_label, :evidence_count).merge(found: true, hypothesis_id: row[:id])
               end
 
@@ -88,8 +99,12 @@ module Legion
 
               def hypothesis(hypothesis_id:, identity: nil, agent_id: nil, **)
                 row = hypothesis_engine(identity: identity, agent_id: agent_id).hypothesis(hypothesis_id: hypothesis_id)
-                return { found: false } unless row
+                unless row
+                  log.warn('action=hypothesis reason=not_found')
+                  return { found: false }
+                end
 
+                log.debug { "action=hypothesis found=true status=#{row[:status]}" }
                 { found: true, hypothesis: row }
               end
 
@@ -98,7 +113,9 @@ module Legion
               def erase_partner!(identity:, agent_id: nil, **)
                 key = hypothesis_key(identity: identity, agent_id: agent_id)
                 removed = ENGINE_REGISTRY_LOCK.synchronize { @hypothesis_engines&.delete(key) }
-                { erased: true, count: removed ? removed.size : 0 }
+                count = removed ? removed.size : 0
+                log.info { "action=erase_hypotheses count=#{count}" }
+                { erased: true, count: count }
               end
 
               private

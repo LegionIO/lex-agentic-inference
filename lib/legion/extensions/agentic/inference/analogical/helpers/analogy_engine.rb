@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Analogical
           module Helpers
             class AnalogyEngine
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :history
@@ -126,6 +129,7 @@ module Legion
 
               def prune_stale
                 stale_ids = @analogies.select { |_id, analogy| analogy.state == :stale }.keys
+                log.debug { "action=prune_stale stale=#{stale_ids.size} total=#{@analogies.size}" }
                 stale_ids.each { |id| @analogies.delete(id) }
                 stale_ids.size
               end

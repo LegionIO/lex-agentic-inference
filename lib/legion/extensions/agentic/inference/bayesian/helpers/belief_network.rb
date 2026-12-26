@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 require 'legion/extensions/agentic/inference/settings'
 require 'legion/extensions/agentic/inference/bayesian/helpers/belief'
 
@@ -10,6 +12,8 @@ module Legion
         module Bayesian
           module Helpers
             class BeliefNetwork
+              include Legion::Logging::Helper
+
               attr_reader :beliefs
 
               def initialize(**)
@@ -108,6 +112,7 @@ module Legion
                   Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :bayesian)
                   limit = config[:bayesian][:ranking_limit]
                 end
+                log.debug { "action=ranked domain_filter=#{!domain.nil?} limit=#{limit} available=#{@beliefs.size}" }
                 filtered(domain).sort_by(&).first(limit.clamp(0, @beliefs.size))
               end
 

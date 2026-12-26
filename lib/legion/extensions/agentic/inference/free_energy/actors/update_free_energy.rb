@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/inference/settings'
 
 module Legion
   module Extensions
@@ -17,8 +18,12 @@ module Legion
                 'update_free_energy'
               end
 
-              def time
-                30
+              def time(**)
+                config = Legion::Extensions::Agentic::Inference.settings
+                Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :free_energy)
+                seconds = config[:free_energy][:update_interval_seconds]
+                log.debug { "action=schedule runner=#{runner_function} interval_seconds=#{seconds}" }
+                seconds
               end
 
               def run_now?

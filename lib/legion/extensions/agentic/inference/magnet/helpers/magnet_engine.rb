@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -57,6 +59,7 @@ module Legion
                 force = compute_force(pole_a, pole_b)
                 type  = determine_interaction_type(pole_a, pole_b)
 
+                log.debug { "action=interact pole_a_id=#{pole_a_id} pole_b_id=#{pole_b_id} type=#{type}" }
                 apply_interaction(pole_a, pole_b, type)
 
                 event = build_interaction_event(pole_a, pole_b, type, force)

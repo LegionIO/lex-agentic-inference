@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,16 +9,20 @@ module Legion
         module Coherence
           module Runners
             module CognitiveCoherence
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def add_coherence_proposition(content:, domain: :general, acceptance: Helpers::Constants::DEFAULT_ACCEPTANCE,
                                             **)
-                return { success: false, reason: :missing_content } if content.nil? || content.empty?
+                if content.nil? || content.empty?
+                  log.warn('action=add_coherence_proposition reason=missing_content')
+                  return { success: false, reason: :missing_content }
+                end
 
                 prop_id = engine.add_proposition(content: content, domain: domain, acceptance: acceptance)
                 if prop_id
-                  log.debug "[cognitive_coherence] add_proposition domain=#{domain} id=#{prop_id[0..7]}"
+                  log.info "[cognitive_coherence] add_proposition domain=#{domain} id=#{prop_id}"
                   { success: true, proposition_id: prop_id, domain: domain, acceptance: acceptance }
                 else
                   log.warn '[cognitive_coherence] add_proposition failed: max propositions reached'
@@ -26,6 +32,7 @@ module Legion
 
               def add_coherence_constraint(prop_a_id:, prop_b_id:, constraint_type:, positive: true, **)
                 unless Helpers::Constants::CONSTRAINT_TYPES.include?(constraint_type)
+                  log.warn('action=add_coherence_constraint reason=invalid_constraint_type')
                   return { success: false, reason: :invalid_constraint_type,
                            valid_types: Helpers::Constants::CONSTRAINT_TYPES }
                 end
@@ -37,8 +44,11 @@ module Legion
                   positive:        positive
                 )
 
-                log.debug "[cognitive_coherence] add_constraint type=#{constraint_type} " \
-                          "positive=#{positive} success=#{result[:success]}"
+                if result[:success]
+                  log.info { "action=add_coherence_constraint type=#{constraint_type} positive=#{positive}" }
+                else
+                  log.warn { "action=add_coherence_constraint reason=#{result[:reason]}" }
+                end
                 result
               end
 
@@ -47,12 +57,12 @@ module Legion
                 prop  = engine.propositions[proposition_id]
 
                 unless prop
-                  log.debug "[cognitive_coherence] compute_coherence: #{proposition_id[0..7]} not found"
+                  log.warn "[cognitive_coherence] compute_coherence: #{proposition_id} not found"
                   return { success: false, reason: :not_found }
                 end
 
                 log.debug '[cognitive_coherence] compute_coherence ' \
-                          "id=#{proposition_id[0..7]} score=#{score.round(3)}"
+                          "id=#{proposition_id} score=#{score.round(3)}"
                 { success: true, proposition_id: proposition_id, coherence_score: score, state: prop.state }
               end
 

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Schema
           module Runners
             module Schema
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -23,7 +26,10 @@ module Legion
               def learn_relation(cause:, effect:, relation_type:, confidence: 0.5, **)
                 relation_sym = relation_type.to_sym
                 result = world_model.add_relation(cause: cause, effect: effect, relation_type: relation_sym, confidence: confidence)
-                return { success: false, error: 'invalid relation type' } unless result
+                unless result
+                  log.warn('action=learn_relation reason=invalid_relation')
+                  return { success: false, error: 'invalid relation type' }
+                end
 
                 log.info "[schema] learned: #{cause} #{relation_sym} #{effect} (#{result.confidence.round(2)})"
                 { success: true, relation: result.to_h }
@@ -31,9 +37,12 @@ module Legion
 
               def weaken_relation(cause:, effect:, relation_type:, **)
                 result = world_model.weaken_relation(cause: cause, effect: effect, relation_type: relation_type.to_sym)
-                return { success: false, error: 'relation not found' } unless result
+                unless result
+                  log.warn('action=weaken_relation reason=relation_not_found')
+                  return { success: false, error: 'relation not found' }
+                end
 
-                log.debug "[schema] weakened: #{cause} #{relation_type} #{effect}"
+                log.info "[schema] weakened: #{cause} #{relation_type} #{effect}"
                 { success: true, relation: result.to_h }
               end
 
@@ -51,11 +60,13 @@ module Legion
 
               def find_effects(cause:, **)
                 effects = world_model.find_effects(cause).map(&:to_h)
+                log.debug { "action=find_effects count=#{effects.size}" }
                 { cause: cause, effects: effects, count: effects.size }
               end
 
               def find_causes(effect:, **)
                 causes = world_model.find_causes(effect).map(&:to_h)
+                log.debug { "action=find_causes count=#{causes.size}" }
                 { effect: effect, causes: causes, count: causes.size }
               end
 

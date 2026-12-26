@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
 require 'legion/extensions/agentic/inference/settings'
 
 module Legion
@@ -10,6 +11,8 @@ module Legion
         # Predictions and the naive baseline are frozen at the opening turn.
         # Never reconstruct a missing forecast from what the person later said.
         module ForecastEvaluation
+          include Legion::Logging::Helper
+
           FIELDS = %i[id conversation task source follow_up predicted baseline candidate
                       forecast_id at observed_at evidence_ids agent_id identity].freeze
           REFERENCE = /\A[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}\z/
@@ -20,12 +23,26 @@ module Legion
             validate_settings!(config: config, section: :forecast_evaluation)
             limits = config[:forecast_evaluation]
             scope = { agent_id: agent_id, identity: identity }.compact
-            return summary([]).merge(status: :invalid_input, error: :invalid_scope) unless valid_scope?(scope)
-            return summary([]) unless episodes.is_a?(Array) && episodes.size <= limits[:max_episodes] && label?(task)
+            unless valid_scope?(scope)
+              log.warn('action=evaluate_forecasts reason=invalid_scope')
+              return summary([]).merge(status: :invalid_input, error: :invalid_scope)
+            end
+
+            unless episodes.is_a?(Array) && episodes.size <= limits[:max_episodes] && label?(task)
+              log.warn('action=evaluate_forecasts reason=invalid_input')
+              return summary([])
+            end
 
             rows = episodes.filter_map { |input| observation(input, task.to_s, scope, limits[:horizon_seconds]) }
             grades = independent(rows).map { |row| grade(row) }
-            summary(grades)
+            log.debug { "action=select_forecasts supplied=#{episodes.size} eligible=#{rows.size} independent=#{grades.size}" }
+            result = summary(grades)
+            if result[:evaluated].positive?
+              log.info { "action=evaluate_forecasts evaluated=#{result[:evaluated]} hits=#{result[:hits]} paired=#{result[:paired]}" }
+            else
+              log.debug { "action=evaluate_forecasts status=insufficient_evidence abstained=#{result[:abstained]}" }
+            end
+            result
           end
 
           private

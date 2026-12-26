@@ -15,22 +15,28 @@ module Legion
               end
 
               def create_belief(claim:, domain: :general, confidence: Constants::DEFAULT_CONFIDENCE)
-                return { created: false, reason: :at_capacity } if @beliefs.size >= Constants::MAX_BELIEFS
+                if @beliefs.size >= Constants::MAX_BELIEFS
+                  log.warn('action=create_belief reason=at_capacity')
+                  return { created: false, reason: :at_capacity }
+                end
 
                 id = "belief_#{@next_id}"
                 @next_id += 1
                 belief = Belief.new(id: id, claim: claim, domain: domain, confidence: confidence)
                 @beliefs[id] = belief
-                log.debug "[reality_testing] create_belief id=#{id} domain=#{domain} confidence=#{confidence.round(2)}"
+                log.info "[reality_testing] create_belief id=#{id} domain=#{domain} confidence=#{confidence.round(2)}"
                 { created: true, belief: belief.to_h }
               end
 
               def test_belief(belief_id:, evidence_type:, weight: 0.1)
                 belief = @beliefs[belief_id]
-                return { tested: false, reason: :not_found } unless belief
+                unless belief
+                  log.warn('action=test_belief reason=not_found')
+                  return { tested: false, reason: :not_found }
+                end
 
                 belief.test_with_evidence!(evidence_type: evidence_type, weight: weight)
-                log.debug "[reality_testing] test_belief id=#{belief_id} evidence=#{evidence_type} confidence=#{belief.confidence.round(2)}"
+                log.info "[reality_testing] test_belief id=#{belief_id} evidence=#{evidence_type} confidence=#{belief.confidence.round(2)}"
                 { tested: true, belief: belief.to_h }
               end
 

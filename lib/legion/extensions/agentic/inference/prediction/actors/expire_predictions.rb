@@ -22,7 +22,9 @@ module Legion
               def time(**)
                 config = Legion::Extensions::Agentic::Inference.settings
                 Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
-                config[:prediction][:expiration_interval_seconds]
+                seconds = config[:prediction][:expiration_interval_seconds]
+                log.debug { "action=schedule runner=#{runner_function} interval_seconds=#{seconds}" }
+                seconds
               end
 
               def run_now?

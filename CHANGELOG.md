@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.5] - 2026-12-26
+### Fixed
+- Fully qualify inference capacity constants and exercise native logging through real helper resolution.
+- Report specific free-energy minimization refusals, terminal hypothesis evaluations at info level, and attractor cardinality in density-map traces.
+
+## [0.2.4] - 2026-12-24
+### Fixed
+- Validate the expectation violation timer interval at startup and the retention threshold at sweep time. A bad interval no longer blocks a manual sweep, and an invalid threshold leaves records intact until corrected.
+
+## [0.2.3] - 2026-12-24
+### Added
+- Configure `expectation_violation.threshold_seconds` separately from its sweep interval. Retain the one-hour default and explicit per-call thresholds. Invalid configured values leave existing violations intact.
+
+## [0.2.2] - 2026-12-22
+### Added
+- Make the ten remaining Inference timers configurable under their component settings. Validate positive whole seconds before scheduling and keep all prior defaults and targets.
+- Trace actor schedules, evidence selection, ranking and capacity decisions with the native framework logger.
+- Log completed predictions, grades, belief revisions and other state changes at info level. Report refused operations and handled errors at warning level.
+- Keep complete prediction and hypothesis IDs for correlation. Summarize forecast selection and grades without copying the episode or owner fields into the log.
+
 ## [0.2.1] - 2026-12-18
 ### Added
 - Configure Bayesian priors, probability bounds, decay, capacity, evidence history, ranking size and staleness under `extensions.agentic.inference.bayesian`. Use the same bounds for projected and observed updates.

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module UncertaintyTolerance
           module Runners
             module UncertaintyTolerance
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -16,9 +19,9 @@ module Legion
                   domain:          domain,
                   certainty_level: certainty_level
                 )
-                log.debug "[uncertainty_tolerance] recorded decision: id=#{decision.id[0..7]} " \
-                          "domain=#{domain} certainty=#{certainty_level.round(2)} " \
-                          "type=#{decision.decision_type}"
+                log.info "[uncertainty_tolerance] recorded decision: id=#{decision.id} " \
+                         "domain=#{domain} certainty=#{certainty_level.round(2)} " \
+                         "type=#{decision.decision_type}"
                 {
                   decision_id:               decision.id,
                   domain:                    domain,
@@ -32,11 +35,11 @@ module Legion
               def resolve_uncertain_decision(decision_id:, outcome:, **)
                 decision = engine.resolve_decision(decision_id: decision_id, outcome: outcome)
                 unless decision
-                  log.debug "[uncertainty_tolerance] resolve failed: #{decision_id[0..7]} not found"
+                  log.warn "[uncertainty_tolerance] resolve failed: #{decision_id} not found"
                   return { resolved: false, reason: :not_found }
                 end
 
-                log.info "[uncertainty_tolerance] resolved: id=#{decision_id[0..7]} " \
+                log.info "[uncertainty_tolerance] resolved: id=#{decision_id} " \
                          "outcome=#{outcome} tolerance=#{engine.current_tolerance.round(3)}"
                 {
                   resolved:          true,
@@ -104,6 +107,7 @@ module Legion
               end
 
               def uncertainty_tolerance_stats(**)
+                log.debug { "action=uncertainty_tolerance_stats decisions=#{engine.decisions.size}" }
                 {
                   current_tolerance:           engine.current_tolerance,
                   tolerance_label:             engine.tolerance_label,

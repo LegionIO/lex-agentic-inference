@@ -26,7 +26,7 @@ module Legion
                   return { success: false, reason: :capacity_exceeded, max: capacity }
                 end
 
-                log.debug "[bayesian_belief] add: id=#{belief.id[0..7]} domain=#{domain} prior=#{belief.prior.round(3)}"
+                log.info "[bayesian_belief] add: id=#{belief.id} domain=#{domain} prior=#{belief.prior.round(3)}"
                 { success: true, belief_id: belief.id, domain: domain, prior: belief.prior, posterior: belief.posterior }
               end
 
@@ -37,12 +37,12 @@ module Legion
                 clamped = likelihood.clamp(limits[:likelihood_floor], limits[:likelihood_ceiling])
                 belief = belief_network.update_belief(belief_id: belief_id, evidence_id: evidence_id, likelihood: clamped)
                 unless belief
-                  log.debug "[bayesian_belief] update failed: belief_id=#{belief_id} not found"
+                  log.warn "[bayesian_belief] update failed: belief_id=#{belief_id} not found"
                   return { success: false, reason: :not_found, belief_id: belief_id }
                 end
 
-                log.debug "[bayesian_belief] update: id=#{belief_id[0..7]} evidence=#{evidence_id} " \
-                          "likelihood=#{clamped.round(3)} posterior=#{belief.posterior.round(3)}"
+                log.info "[bayesian_belief] update: id=#{belief_id} evidence=#{evidence_id} " \
+                         "likelihood=#{clamped.round(3)} posterior=#{belief.posterior.round(3)}"
                 {
                   success:          true,
                   belief_id:        belief_id,
@@ -89,7 +89,7 @@ module Legion
                 limits = config[:bayesian]
                 clamped = likelihood.clamp(limits[:likelihood_floor], limits[:likelihood_ceiling])
                 gain = belief_network.information_gain(belief_id: belief_id, likelihood: clamped)
-                log.debug "[bayesian_belief] information_gain: id=#{belief_id[0..7]} likelihood=#{clamped.round(3)} gain=#{gain.round(4)}"
+                log.debug "[bayesian_belief] information_gain: id=#{belief_id} likelihood=#{clamped.round(3)} gain=#{gain.round(4)}"
                 { success: true, belief_id: belief_id, evidence_id: evidence_id, likelihood: clamped, information_gain: gain }
               end
 

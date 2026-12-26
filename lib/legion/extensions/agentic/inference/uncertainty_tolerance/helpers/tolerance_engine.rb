@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module UncertaintyTolerance
           module Helpers
             class ToleranceEngine
+              include Legion::Logging::Helper
+
               attr_reader :current_tolerance, :decisions, :history
 
               def initialize(initial_tolerance: Constants::DEFAULT_TOLERANCE)
@@ -128,6 +132,7 @@ module Legion
                 return unless @decisions.size > Constants::MAX_DECISIONS
 
                 oldest_keys = @decisions.keys.first(@decisions.size - Constants::MAX_DECISIONS)
+                log.debug { "action=prune_decisions reason=capacity candidates=#{oldest_keys.size}" }
                 oldest_keys.each { |k| @decisions.delete(k) }
               end
             end

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Abductive
           module Helpers
             class AbductionEngine
+              include Legion::Logging::Helper
               include Constants
 
               def initialize
@@ -153,6 +156,7 @@ module Legion
                 candidates = @hypotheses.values.select { |h| h.state == :candidate }
                 sorted = candidates.sort_by(&:created_at)
                 excess = @hypotheses.size - Constants::MAX_HYPOTHESES + 1
+                log.debug { "action=prune_hypotheses reason=capacity candidates=#{sorted.size} requested=#{excess}" }
                 sorted.first(excess).each { |h| @hypotheses.delete(h.id) }
               end
             end

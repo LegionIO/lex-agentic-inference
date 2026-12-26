@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Affordance
           module Helpers
             class AffordanceField
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :affordances, :capabilities, :environment
@@ -32,6 +35,8 @@ module Legion
               end
 
               def detect_affordance(action:, domain:, affordance_type:, requires: [], relevance: DEFAULT_RELEVANCE)
+                limit = Legion::Extensions::Agentic::Inference::Affordance::Helpers::Constants::MAX_AFFORDANCES
+                log.debug { "action=detect_affordance count=#{@affordances.size} limit=#{limit}" }
                 return nil unless AFFORDANCE_TYPES.include?(affordance_type)
                 return nil if @affordances.size >= MAX_AFFORDANCES
 

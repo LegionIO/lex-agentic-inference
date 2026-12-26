@@ -5,7 +5,7 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 ## Overview
 
 **Gem**: `lex-agentic-inference`
-**Version**: 0.2.1
+**Version**: 0.2.5
 **Namespace**: `Legion::Extensions::Agentic::Inference`
 
 ## Sub-Modules
@@ -42,19 +42,21 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 
 ## Actors
 
-| Actor | Interval | What It Does |
-|-------|----------|--------------|
-| `Abductive::Actor::UpdateAbductiveReasoning` | Every 60s | Prunes low-probability hypotheses |
-| `Affordance::Actor::Scan` | Every 30s | Calls `update_affordances` to decay existing affordances |
-| `BeliefRevision::Actor::UpdateBeliefRevision` | Every 120s | AGM contraction on low-confidence beliefs |
-| `Coherence::Actor::UpdateCognitiveCoherence` | Every 120s | Recomputes coherence scores across belief graph |
-| `ExpectationViolation::Actor::DecayViolations` | Every 300s | Decays stale expectation violation records |
-| `FreeEnergy::Actor::UpdateFreeEnergy` | Every 30s | Minimizes free energy — updates variational estimates |
-| `Horizon::Actor::Adjust` | Every 60s | Calls `horizon_status` to report current projections |
-| `Momentum::Actor::UpdateCognitiveMomentum` | Every 60s | Decays inference momentum, updates continuation bias |
-| `Prediction::Actor::ExpirePredictions` | Every 300s by default | Calls `expire_stale_predictions` for the runner's unscoped predictions |
-| `PredictiveCoding::Actor::Decay` | Every 60s | Calls `update_predictive_coding` to prune resolved inferences |
-| `RealityTesting::Actor::DecayBeliefs` | Every 300s | Decays beliefs that are no longer supported by evidence |
+Set positive whole seconds under `extensions.agentic.inference`. Each actor reads its interval at startup. Restart the timer to apply an interval change.
+
+| Actor | Default | Component setting | What It Does |
+|-------|---------|-------------------|--------------|
+| `Abductive::Actor::UpdateAbductiveReasoning` | 60s | `abductive.update_interval_seconds` | Prunes low-probability hypotheses |
+| `Affordance::Actor::Scan` | 30s | `affordance.scan_interval_seconds` | Calls `update_affordances` to decay existing affordances |
+| `BeliefRevision::Actor::UpdateBeliefRevision` | 120s | `belief_revision.update_interval_seconds` | AGM contraction on low-confidence beliefs |
+| `Coherence::Actor::UpdateCognitiveCoherence` | 120s | `coherence.update_interval_seconds` | Recomputes coherence scores across belief graph |
+| `ExpectationViolation::Actor::DecayViolations` | 300s | `expectation_violation.decay_interval_seconds` | Decays stale expectation violation records |
+| `FreeEnergy::Actor::UpdateFreeEnergy` | 30s | `free_energy.update_interval_seconds` | Minimizes free energy — updates variational estimates |
+| `Horizon::Actor::Adjust` | 60s | `horizon.adjust_interval_seconds` | Calls `horizon_status` to report current projections |
+| `Momentum::Actor::UpdateCognitiveMomentum` | 60s | `momentum.update_interval_seconds` | Decays inference momentum, updates continuation bias |
+| `Prediction::Actor::ExpirePredictions` | 300s | `prediction.expiration_interval_seconds` | Calls `expire_stale_predictions` for the runner's unscoped predictions |
+| `PredictiveCoding::Actor::Decay` | 60s | `predictive_coding.decay_interval_seconds` | Calls `update_predictive_coding` to prune resolved inferences |
+| `RealityTesting::Actor::DecayBeliefs` | 300s | `reality_testing.decay_interval_seconds` | Decays beliefs that are no longer supported by evidence |
 
 ## Installation
 
@@ -86,6 +88,12 @@ Omit both owner fields for unscoped rows. A partial scope or a blank or non-stri
 
 Precision uses only issued forecasts. Coverage uses all observed opportunities, including abstentions. Baseline comparisons and lift use only opportunities on which both methods forecast. Missing denominators yield `nil`. A withheld `candidate` receives a separate diagnostic grade without changing the official results. Legacy rows without anchor metadata can contribute historical precision but cannot invent baseline comparisons.
 
+## Operational logging
+
+Inference uses the existing `Legion::Logging` level. At `debug`, inspect actor intervals, capacity checks, ranking limits and evidence selection. At `info`, follow a prediction or hypothesis by its full ID from creation to resolution. A `warn` explains a rejected grade, missing target or invalid input.
+
+For forecast evaluation, compare the supplied, eligible and independent counts in `action=select_forecasts` with the evaluated, hit and paired counts in `action=evaluate_forecasts`. Insufficient evidence stays at debug level. These summaries omit episode contents and owner fields.
+
 ## Inference settings
 
 The settings below live under `extensions.agentic.inference`. Loading the evaluator or a Bayesian, prediction or hypothesis client registers the extension's defaults with `legion-settings` 1.4.5 or later. Each operation reads the current configuration, including partial overrides and request overlays. A malformed value raises `ArgumentError` when an operation uses that section.
@@ -99,6 +107,7 @@ The settings below live under `extensions.agentic.inference`. Loading the evalua
 | `bayesian` | `likelihood_floor: 0.001`, `likelihood_ceiling: 0.999` | Bound the likelihood used for both information gain and actual evidence. Surprise uses the floor and is zero for a certain observation. |
 | `confidence_thresholds` | `certain: 0.9`, `confident: 0.7`, `leaning: 0.5`, `uncertain: 0.3` | Set the inclusive lower bound for each confidence label. Lower scores are `doubtful` for Bayesian beliefs and `agnostic` for hypotheses. These labels do not affect verdicts. |
 | `forecast_evaluation` | `max_episodes: 256`, `horizon_seconds: 3600` | Reject an entire batch over budget. Include observations through the exact deadline. |
+| `expectation_violation` | `decay_interval_seconds: 300`, `threshold_seconds: 3600` | The timer checks only its interval at startup. Each sweep checks the current age threshold and removes only older violations. An invalid threshold returns a failure without pruning. An explicit `threshold_seconds:` overrides it for one call. |
 | `prediction` | `max_predictions: 1024`, `max_outcomes: 500` | Retain predictions and grades separately for each owner. |
 | `prediction` | `accuracy_window: 100`, `recent_limit: 20` | Set the default number of outcomes for accuracy and recent feedback. Explicit query sizes stay within retained history. |
 | `prediction` | `horizon_seconds: 3600`, `confidence_min: 0.65` | Set the lifetime and action threshold for newly issued predictions. |

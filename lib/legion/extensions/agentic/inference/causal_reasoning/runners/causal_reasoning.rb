@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module CausalReasoning
           module Runners
             module CausalReasoning
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -18,7 +21,7 @@ module Legion
 
                 variable = graph.add_variable(name: name, domain: domain)
                 if variable
-                  log.debug "[causal] add_variable: name=#{name} domain=#{domain}"
+                  log.info "[causal] add_variable: name=#{name} domain=#{domain}"
                   { success: true, variable: variable }
                 else
                   log.warn "[causal] add_variable failed (limit): name=#{name}"
@@ -32,7 +35,7 @@ module Legion
                                       edge_type: edge_type, domain: domain, strength: strength)
                 if edge
                   str = edge.strength.round(2)
-                  log.debug "[causal] add_edge: #{cause}->#{effect} type=#{edge_type} str=#{str}"
+                  log.info "[causal] add_edge: #{cause}->#{effect} type=#{edge_type} str=#{str}"
                   { success: true, edge: edge.to_h }
                 else
                   log.warn "[causal] add_edge failed: cause=#{cause} effect=#{effect} type=#{edge_type}"
@@ -76,7 +79,7 @@ module Legion
                 if edge
                   cnt = edge.evidence_count
                   str = edge.strength.round(2)
-                  log.debug "[causal] add_evidence: edge=#{edge_id} count=#{cnt} strength=#{str}"
+                  log.info "[causal] add_evidence: edge=#{edge_id} count=#{cnt} strength=#{str}"
                   { success: true, edge_id: edge_id, evidence_count: edge.evidence_count, strength: edge.strength }
                 else
                   log.warn "[causal] add_evidence failed: edge=#{edge_id} not found"
