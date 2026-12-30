@@ -14,7 +14,8 @@ module Legion
             include Runners::PredictiveCoding
 
             def initialize(generative_model: nil, **)
-              @generative_model = generative_model || Helpers::GenerativeModel.new
+              @active_inferences = Concurrent::AtomicReference.new({}.freeze)
+              @generative_model = generative_model || Legion::Extensions::Agentic::Inference::PredictiveCoding::Helpers::GenerativeModel.new
             end
 
             private

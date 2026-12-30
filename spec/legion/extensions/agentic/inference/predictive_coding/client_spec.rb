@@ -21,7 +21,9 @@ RSpec.describe Legion::Extensions::Agentic::Inference::PredictiveCoding::Client 
   it 'accepts an injected generative_model' do
     model = Legion::Extensions::Agentic::Inference::PredictiveCoding::Helpers::GenerativeModel.new
     custom_client = described_class.new(generative_model: model)
-    expect(custom_client).to respond_to(:generate_prediction)
+    custom_client.report_outcome(domain: :inventory, predicted: 1.0, actual: 0.0)
+    expect(custom_client.send(:generative_model)).to equal(model)
+    expect(model.error_count).to eq(1)
   end
 
   it 'isolates state between separate client instances' do

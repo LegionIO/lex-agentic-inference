@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.6] - 2026-12-30
+### Fixed
+- Resolve only the matching pending active inference. Atomically claim each record before training, refuse duplicate resolutions, and preserve in-flight records during capacity pruning without locking the model.
+
 ## [0.2.5] - 2026-12-26
 ### Fixed
 - Fully qualify inference capacity constants and exercise native logging through real helper resolution.

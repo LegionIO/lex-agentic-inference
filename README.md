@@ -5,7 +5,7 @@ Domain consolidation gem for reasoning, inference, and belief management. Bundle
 ## Overview
 
 **Gem**: `lex-agentic-inference`
-**Version**: 0.2.5
+**Version**: 0.2.6
 **Namespace**: `Legion::Extensions::Agentic::Inference`
 
 ## Sub-Modules
@@ -93,6 +93,42 @@ Precision uses only issued forecasts. Coverage uses all observed opportunities, 
 Inference uses the existing `Legion::Logging` level. At `debug`, inspect actor intervals, capacity checks, ranking limits and evidence selection. At `info`, follow a prediction or hypothesis by its full ID from creation to resolution. A `warn` explains a rejected grade, missing target or invalid input.
 
 For forecast evaluation, compare the supplied, eligible and independent counts in `action=select_forecasts` with the evaluated, hit and paired counts in `action=evaluate_forecasts`. Insufficient evidence stays at debug level. These summaries omit episode contents and owner fields.
+
+## Resolving an active inference
+
+Register and resolve an observed action on the same predictive-coding client or
+runner host, preserving its original domain and action:
+
+```ruby
+require 'legion/extensions/agentic/inference/predictive_coding/client'
+
+client = Legion::Extensions::Agentic::Inference::PredictiveCoding::Client.new
+registration = client.register_active_inference(domain: 'inventory', action: 'refresh', expected_outcome: 1.0)
+client.resolve_active_inference(domain: 'inventory', action: 'refresh', actual_outcome: 0.0,
+                                inference_id: registration.fetch(:inference_id))
+```
+
+An explicit ID must match the pending record's original domain and action, using
+Ruby equality without string/symbol coercion. Unknown, mismatched, already claimed
+or resolved IDs return `{ success: false, reason: :not_found }` without training.
+Omitting the ID selects the first pending record for the exact domain/action pair.
+An atomic claim admits one updater per record; concurrent duplicate resolutions
+do not wait for that updater. Model state changes once per successful resolution.
+An in-flight claim cannot be pruned. At capacity, registration evicts the oldest
+unclaimed record; if all existing slots are in flight, it returns
+`{ success: false, reason: :capacity }`.
+
+The native updater prepares its changes before atomically publishing learning.
+A calculation failure leaves its model unchanged, restores the pending record,
+and propagates. An exception after the updater returns does not release the
+claim for retraining. Injected models must preserve this exception contract.
+
+Registration and model state are volatile and tied to their runner host. Restart
+loses both; it neither grades nor recovers a pending action. An ID miss does not
+authorize registering a replacement to replay an old outcome. Separate processes
+cannot resolve each other's IDs. Imagined alternatives supply no observed outcome.
+Direct `report_outcome` observations remain independent. The claim does not
+make the model a durable outcome ledger or authorize replay after an uncertain result.
 
 ## Inference settings
 
