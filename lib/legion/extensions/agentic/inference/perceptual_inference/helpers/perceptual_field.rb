@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -141,6 +143,7 @@ module Legion
               def prune_modality(modality)
                 candidates = hypotheses_for(modality).select { |h| %i[suppressed decayed].include?(h.state) }
                 candidates = hypotheses_for(modality).min_by(5, &:posterior) if candidates.empty?
+                log.debug { "action=prune_modality reason=capacity candidates=#{candidates.size}" }
                 candidates.each { |h| @hypotheses.delete(h.id) }
               end
 

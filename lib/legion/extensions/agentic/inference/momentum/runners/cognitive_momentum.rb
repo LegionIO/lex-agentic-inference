@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Momentum
           module Runners
             module CognitiveMomentum
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -17,29 +20,38 @@ module Legion
                   domain:    domain.to_sym,
                   mass:      mass || Helpers::Constants::DEFAULT_MASS
                 )
-                log.debug "[cognitive_momentum] create id=#{idea.id[0..7]} " \
-                          "type=#{idea_type} domain=#{domain}"
+                log.info "[cognitive_momentum] create id=#{idea.id} " \
+                         "type=#{idea_type} domain=#{domain}"
                 { success: true, idea: idea.to_h }
               end
 
               def reinforce_cognitive_idea(idea_id:, **)
                 result = engine.reinforce_idea(idea_id: idea_id)
-                log.debug "[cognitive_momentum] reinforce id=#{idea_id[0..7]} " \
-                          "momentum=#{result[:momentum]&.round(3)}"
+                if result[:success]
+                  log.info { "action=reinforce_cognitive_idea idea_id=#{idea_id} momentum=#{result[:momentum]&.round(3)}" }
+                else
+                  log.warn { "action=reinforce_cognitive_idea idea_id=#{idea_id} reason=not_found" }
+                end
                 result
               end
 
               def challenge_cognitive_idea(idea_id:, **)
                 result = engine.challenge_idea(idea_id: idea_id)
-                log.debug "[cognitive_momentum] challenge id=#{idea_id[0..7]} " \
-                          "momentum=#{result[:momentum]&.round(3)}"
+                if result[:success]
+                  log.info { "action=challenge_cognitive_idea idea_id=#{idea_id} momentum=#{result[:momentum]&.round(3)}" }
+                else
+                  log.warn { "action=challenge_cognitive_idea idea_id=#{idea_id} reason=not_found" }
+                end
                 result
               end
 
               def apply_cognitive_force(idea_id:, force:, **)
                 result = engine.apply_force(idea_id: idea_id, force: force)
-                log.debug "[cognitive_momentum] force id=#{idea_id[0..7]} " \
-                          "f=#{force} momentum=#{result[:momentum]&.round(3)}"
+                if result[:success]
+                  log.info { "action=apply_cognitive_force idea_id=#{idea_id} momentum=#{result[:momentum]&.round(3)}" }
+                else
+                  log.warn { "action=apply_cognitive_force idea_id=#{idea_id} reason=not_found" }
+                end
                 result
               end
 

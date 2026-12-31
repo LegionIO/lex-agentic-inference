@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module FreeEnergy
           module Helpers
             class FreeEnergyEngine
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :beliefs, :history
@@ -18,7 +21,9 @@ module Legion
               end
 
               def add_belief(content:, domain: :general, prediction: {}, precision: DEFAULT_PRECISION)
-                return nil if @beliefs.size >= MAX_BELIEFS
+                capacity = Legion::Extensions::Agentic::Inference::FreeEnergy::Helpers::Constants::MAX_BELIEFS
+                log.debug { "action=add_belief beliefs=#{@beliefs.size} capacity=#{capacity}" }
+                return nil if @beliefs.size >= capacity
 
                 @belief_count += 1
                 belief = Belief.new(
@@ -45,7 +50,11 @@ module Legion
               def minimize_perceptual(belief_id:)
                 belief = @beliefs[belief_id]
                 return nil unless belief
-                return nil unless belief.last_observation
+
+                unless belief.last_observation
+                  log.warn('action=minimize_perceptual reason=missing_observation')
+                  return nil
+                end
 
                 belief.revise_prediction(observation: belief.last_observation)
                 record_event(:minimize_perceptual, belief_id: belief_id)
@@ -70,6 +79,8 @@ module Legion
                 case mode
                 when :perceptual then minimize_perceptual(belief_id: belief_id)
                 when :active     then minimize_active(belief_id: belief_id)
+                else
+                  log.warn { "action=minimize reason=unsupported_mode mode=#{mode}" }
                 end
               end
 

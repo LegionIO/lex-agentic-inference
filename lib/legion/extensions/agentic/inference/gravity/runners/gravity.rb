@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Gravity
           module Runners
             module Gravity
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -14,6 +17,7 @@ module Legion
                                    pull_radius: 1.0, decay_rate: 0.01, engine: nil, **)
                 eng = engine || gravity_engine
                 unless Helpers::Constants.valid_domain?(domain)
+                  log.warn('action=create_attractor reason=invalid_domain')
                   return { success: false, error: :invalid_domain,
                            valid_domains: Helpers::Constants::ATTRACTOR_DOMAINS }
                 end
@@ -31,8 +35,8 @@ module Legion
                   return { success: false, **result }
                 end
 
-                log.debug "[cognitive_gravity] attractor created id=#{result.id[0..7]} " \
-                          "domain=#{domain} mass=#{mass}"
+                log.info "[cognitive_gravity] attractor created id=#{result.id} " \
+                         "domain=#{domain} mass=#{mass}"
                 { success: true, attractor: result.to_h }
               end
 
@@ -51,8 +55,8 @@ module Legion
                   return { success: false, **result }
                 end
 
-                log.debug "[cognitive_gravity] thought added id=#{result.id[0..7]} " \
-                          "attractor=#{attractor_id[0..7]} distance=#{orbital_distance}"
+                log.info "[cognitive_gravity] thought added id=#{result.id} " \
+                         "attractor=#{attractor_id} distance=#{orbital_distance}"
                 { success: true, thought: result.to_h }
               end
 
@@ -73,7 +77,7 @@ module Legion
                   return { success: false, **result }
                 end
 
-                log.debug "[cognitive_gravity] accreted id=#{attractor_id[0..7]} mass=#{result[:mass]}"
+                log.info "[cognitive_gravity] accreted id=#{attractor_id} mass=#{result[:mass]}"
                 { success: true, **result }
               end
 
@@ -86,8 +90,8 @@ module Legion
                   return { success: false, **result }
                 end
 
-                log.debug "[cognitive_gravity] eroded id=#{attractor_id[0..7]} " \
-                          "mass=#{result[:mass]} collapsed=#{result[:collapsed]}"
+                log.info "[cognitive_gravity] eroded id=#{attractor_id} " \
+                         "mass=#{result[:mass]} collapsed=#{result[:collapsed]}"
                 { success: true, **result }
               end
 
@@ -101,12 +105,14 @@ module Legion
               def thought_distribution(engine: nil, **)
                 eng = engine || gravity_engine
                 distribution = eng.thought_distribution
+                log.debug { "action=thought_distribution groups=#{distribution.size}" }
                 { success: true, distribution: distribution }
               end
 
               def cognitive_density_map(engine: nil, **)
                 eng = engine || gravity_engine
                 density_map = eng.cognitive_density_map
+                log.debug { "action=cognitive_density_map attractors=#{density_map.size}" }
                 { success: true, density_map: density_map }
               end
 

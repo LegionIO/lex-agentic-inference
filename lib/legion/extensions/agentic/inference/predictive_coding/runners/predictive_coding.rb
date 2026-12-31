@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'concurrent/atomic/atomic_reference'
+
 require 'securerandom'
+require 'legion/extensions/agentic/inference/predictive_coding/helpers/constants'
+require 'legion/extensions/agentic/inference/predictive_coding/helpers/prediction_error'
+require 'legion/extensions/agentic/inference/predictive_coding/helpers/generative_model'
 
 module Legion
   module Extensions
@@ -9,6 +15,21 @@ module Legion
         module PredictiveCoding
           module Runners
             module PredictiveCoding
+              @active_inferences = Concurrent::AtomicReference.new({}.freeze)
+              @generative_model = Legion::Extensions::Agentic::Inference::PredictiveCoding::Helpers::GenerativeModel.new
+
+              def self.extended(host)
+                unless host.instance_variable_defined?(:@active_inferences)
+                  host.instance_variable_set(:@active_inferences, Concurrent::AtomicReference.new({}.freeze))
+                end
+                return if host.instance_variable_defined?(:@generative_model)
+
+                host.instance_variable_set(:@generative_model,
+                                           Legion::Extensions::Agentic::Inference::PredictiveCoding::Helpers::GenerativeModel.new)
+              end
+              private_class_method :extended
+
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -66,42 +87,53 @@ module Legion
 
               def register_active_inference(domain:, action:, expected_outcome:, **)
                 inference_id = SecureRandom.uuid
-                active_inferences[inference_id] = {
+                record = {
                   inference_id:     inference_id,
-                  domain:           domain,
-                  action:           action,
+                  domain:           domain.is_a?(String) ? domain.dup.freeze : domain,
+                  action:           action.is_a?(String) ? action.dup.freeze : action,
                   expected_outcome: expected_outcome,
                   status:           :pending,
                   registered_at:    Time.now.utc
-                }
+                }.freeze
+                retained = @active_inferences.update do |entries|
+                  prune_active_inferences(entries.merge(inference_id => record)).freeze
+                end
+                unless retained.key?(inference_id)
+                  log.warn '[predictive_coding] register_active_inference capacity reached'
+                  return { success: false, reason: :capacity }
+                end
 
-                prune_active_inferences
-
-                log.debug "[predictive_coding] register_active_inference domain=#{domain} id=#{inference_id[0..7]}"
+                log.info "[predictive_coding] register_active_inference domain=#{domain} id=#{inference_id}"
                 { success: true, inference_id: inference_id, domain: domain, status: :pending }
               end
 
               def resolve_active_inference(domain:, action:, actual_outcome:, inference_id: nil, **)
-                record = find_inference(domain, action, inference_id)
+                record = nil
+                @active_inferences.update do |entries|
+                  candidate = find_inference(domain, action, inference_id, entries)
+                  record = candidate&.merge(status: :resolving)&.freeze
+                  record ? entries.merge(record[:inference_id] => record).freeze : entries
+                end
                 unless record
-                  log.debug "[predictive_coding] resolve_active_inference not found domain=#{domain}"
+                  log.warn "[predictive_coding] resolve_active_inference not found domain=#{domain}"
                   return { success: false, reason: :not_found }
                 end
 
                 expected = record[:expected_outcome]
-                error    = generative_model.update(
-                  domain:    domain,
-                  predicted: expected,
-                  actual:    actual_outcome
-                )
+                begin
+                  error = generative_model.update(domain: record[:domain], predicted: expected, actual: actual_outcome)
+                rescue StandardError => e
+                  pending = record.merge(status: :pending).freeze
+                  @active_inferences.update { |entries| entries.merge(record[:inference_id] => pending).freeze }
+                  raise e
+                end
 
-                record[:status]           = :resolved
-                record[:actual_outcome]   = actual_outcome
-                record[:resolved_at]      = Time.now.utc
-                record[:error_magnitude]  = error.error_magnitude
+                resolved = record.merge(status: :resolved, actual_outcome: actual_outcome,
+                                        resolved_at: Time.now.utc, error_magnitude: error.error_magnitude).freeze
+                @active_inferences.update { |entries| entries.merge(record[:inference_id] => resolved).freeze }
 
                 log.info "[predictive_coding] resolve_active_inference domain=#{domain} " \
-                         "error=#{error.error_magnitude.round(3)} id=#{record[:inference_id][0..7]}"
+                         "error=#{error.error_magnitude.round(3)} id=#{record[:inference_id]}"
 
                 {
                   success:         true,
@@ -120,47 +152,54 @@ module Legion
               end
 
               def predictive_coding_stats(**)
+                entries = active_inferences
+                log.debug { "action=predictive_coding_stats active_inferences=#{entries.size}" }
                 {
                   success:            true,
                   model:              generative_model.to_h,
-                  active_inferences:  active_inferences.size,
-                  pending_inferences: active_inferences.count { |_, v| v[:status] == :pending }
+                  active_inferences:  entries.size,
+                  pending_inferences: entries.count { |_, value| value[:status] != :resolved }
                 }
               end
 
               private
 
               def generative_model
-                @generative_model ||= Helpers::GenerativeModel.new
+                @generative_model ||= Legion::Extensions::Agentic::Inference::PredictiveCoding::Helpers::GenerativeModel.new
               end
 
               def active_inferences
-                @active_inferences ||= {}
+                @active_inferences.get
               end
 
-              def prune_active_inferences
+              def prune_active_inferences(entries)
                 max = Legion::Extensions::Agentic::Inference::PredictiveCoding::Helpers::Constants::MAX_ACTIVE_INFERENCES
-                return unless active_inferences.size > max
+                return entries unless entries.size > max
 
-                sorted    = active_inferences.sort_by { |_, v| v[:registered_at] }
-                ids       = sorted.first(active_inferences.size - max).map(&:first)
-                ids.each { |id| active_inferences.delete(id) }
+                sorted = entries.reject { |_, value| value[:status] == :resolving }.sort_by { |_, value| value[:registered_at] }
+                ids = sorted.first(entries.size - max).map(&:first)
+                entries.except(*ids)
               end
 
               def prune_resolved_inferences
-                resolved = active_inferences.select { |_, v| v[:status] == :resolved }.keys
-                resolved.each { |id| active_inferences.delete(id) }
-                resolved.size
+                count = 0
+                @active_inferences.update do |entries|
+                  retained = entries.reject { |_, value| value[:status] == :resolved }
+                  count = entries.size - retained.size
+                  retained.freeze
+                end
+                count
               end
 
-              def find_inference(domain, action, inference_id)
-                if inference_id
-                  active_inferences[inference_id]
-                else
-                  active_inferences.values.find do |r|
-                    r[:domain] == domain && r[:action] == action && r[:status] == :pending
-                  end
-                end
+              def find_inference(domain, action, inference_id, entries)
+                record = if inference_id.nil?
+                           entries.values.find do |value|
+                             value[:domain] == domain && value[:action] == action && value[:status] == :pending
+                           end
+                         else
+                           entries[inference_id]
+                         end
+                record if record && record[:domain] == domain && record[:action] == action && record[:status] == :pending
               end
             end
           end

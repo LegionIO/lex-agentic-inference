@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module EnactiveCognition
           module Runners
             module EnactiveCognition
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -18,8 +21,8 @@ module Legion
                   domain:     domain,
                   loop_type:  type
                 )
-                log.debug "[enactive_cognition] created coupling id=#{loop.id[0..7]} " \
-                          "action=#{action} domain=#{domain} type=#{type}"
+                log.info "[enactive_cognition] created coupling id=#{loop.id} " \
+                         "action=#{action} domain=#{domain} type=#{type}"
                 { success: true, coupling: loop.to_h }
               end
 
@@ -29,12 +32,12 @@ module Legion
                   actual_perception: actual_perception
                 )
                 unless result[:success]
-                  log.debug "[enactive_cognition] execute failed: #{coupling_id[0..7]} not found"
+                  log.warn "[enactive_cognition] execute failed: #{coupling_id} not found"
                   return result
                 end
 
-                log.debug "[enactive_cognition] executed #{coupling_id[0..7]} " \
-                          "match=#{result[:match]} label=#{result[:coupling_label]}"
+                log.info "[enactive_cognition] executed #{coupling_id} " \
+                         "match=#{result[:match]} label=#{result[:coupling_label]}"
                 result
               end
 
@@ -44,22 +47,22 @@ module Legion
                   new_perception: new_perception
                 )
                 unless result[:success]
-                  log.debug "[enactive_cognition] adapt failed: #{coupling_id[0..7]} not found"
+                  log.warn "[enactive_cognition] adapt failed: #{coupling_id} not found"
                   return result
                 end
 
-                log.info "[enactive_cognition] adapted #{coupling_id[0..7]} new_perception=#{new_perception}"
+                log.info "[enactive_cognition] adapted #{coupling_id}"
                 result
               end
 
               def find_action_for_perception(perception:, **)
                 loop = enaction_engine.find_action_for(perception: perception)
                 unless loop
-                  log.debug "[enactive_cognition] no coupled action found for perception=#{perception}"
+                  log.debug('action=find_action_for_perception found=false')
                   return { found: false, perception: perception }
                 end
 
-                log.debug "[enactive_cognition] found action=#{loop.action} for perception=#{perception}"
+                log.debug { "action=find_action_for_perception coupling_id=#{loop.id}" }
                 { found: true, action: loop.action, coupling: loop.to_h }
               end
 

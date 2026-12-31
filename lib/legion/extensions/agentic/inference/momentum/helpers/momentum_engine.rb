@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Momentum
           module Helpers
             class MomentumEngine
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :history
@@ -17,7 +20,10 @@ module Legion
               end
 
               def create_idea(content:, idea_type:, domain:, mass: DEFAULT_MASS)
-                return nil unless IDEA_TYPES.include?(idea_type)
+                unless IDEA_TYPES.include?(idea_type)
+                  log.warn('action=create_idea reason=invalid_idea_type')
+                  return nil
+                end
 
                 evict_oldest if @ideas.size >= MAX_IDEAS
 
@@ -113,6 +119,7 @@ module Legion
 
               def evict_oldest
                 oldest_id = @ideas.min_by { |_id, idea| idea.last_updated_at }&.first
+                log.debug { "action=evict_oldest reason=capacity idea_id=#{oldest_id}" }
                 @ideas.delete(oldest_id) if oldest_id
               end
 

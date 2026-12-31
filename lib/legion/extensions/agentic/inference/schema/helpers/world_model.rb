@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module Schema
           module Helpers
             class WorldModel
+              include Legion::Logging::Helper
+
               attr_reader :relations, :domains
 
               def initialize
@@ -147,6 +151,7 @@ module Legion
 
               def prune_weak
                 prunable = @relations.select { |_, r| r.prunable? }.keys
+                log.debug { "action=prune_weak prunable=#{prunable.size} total=#{@relations.size}" }
                 prunable.each { |key| remove_relation(key) }
               end
 

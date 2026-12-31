@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module Horizon
           module Helpers
             class HorizonEngine
+              include Legion::Logging::Helper
+
               attr_reader :projections, :current_horizon, :stress_level
 
               def initialize(initial_horizon: Constants::DEFAULT_HORIZON)
@@ -40,6 +44,7 @@ module Legion
 
               def apply_stress!(level)
                 @stress_level = level.clamp(0.0, 1.0)
+                log.debug { "action=apply_stress! stress=#{@stress_level} previous_horizon=#{@current_horizon}" }
                 @current_horizon = (@current_horizon - (@stress_level * Constants::STRESS_CONTRACTION))
                                    .clamp(Constants::MIN_HORIZON, Constants::MAX_HORIZON)
                 @current_horizon

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module ExpectationViolation
           module Helpers
             class ViolationEngine
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :history
@@ -112,6 +115,7 @@ module Legion
 
               def evict_oldest
                 oldest_id = @expectations.min_by { |_id, exp| exp.created_at }&.first
+                log.debug { "action=evict_oldest reason=capacity expectation_id=#{oldest_id}" }
                 @expectations.delete(oldest_id) if oldest_id
               end
 

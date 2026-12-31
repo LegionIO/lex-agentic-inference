@@ -24,10 +24,16 @@ module Legion
 
               def predict(mode:, context: {}, confidence: nil, description: nil, identity: nil, agent_id: nil, domain: nil, **)
                 unless Legion::Extensions::Agentic::Inference::Prediction::Helpers::Modes.valid_mode?(mode: mode)
+                  log.warn('action=predict reason=invalid_mode')
                   return { error: :invalid_mode, valid_modes: Legion::Extensions::Agentic::Inference::Prediction::Helpers::Modes::REASONING_MODES }
                 end
-                return { error: :invalid_context } unless context.is_a?(Hash) && (!context.key?(:prediction_claim) || context[:prediction_claim].is_a?(Hash))
+                unless context.is_a?(Hash) && (!context.key?(:prediction_claim) || context[:prediction_claim].is_a?(Hash))
+                  log.warn('action=predict reason=invalid_context')
+                  return { error: :invalid_context }
+                end
+
                 unless Legion::Extensions::Agentic::Inference::Prediction::Helpers::Modes.valid_confidence?(value: confidence)
+                  log.warn('action=predict reason=invalid_confidence')
                   return { error: :invalid_confidence }
                 end
 
@@ -36,6 +42,7 @@ module Legion
                 limits = config[:prediction]
                 store = prediction_store(identity: identity, agent_id: agent_id)
                 domain ||= context[:domain] || context[:outcome_domain] || context.dig(:prediction_claim, :domain)
+                log.debug { "action=predict mode=#{mode} scoped=#{!identity.nil? || !agent_id.nil?} estimated=#{confidence.nil?}" }
                 prediction = {
                   prediction_id: SecureRandom.uuid,
                   mode:          mode,
@@ -53,8 +60,8 @@ module Legion
                 actionable = prediction[:confidence] >= limits[:confidence_min]
                 measurement = store.statistics(domain: domain, window: limits[:accuracy_window])
                 rolling_accuracy = measurement[:accuracy] if measurement[:total_outcomes].positive?
-                log.debug "[prediction] new: mode=#{mode} confidence=#{prediction[:confidence].round(2)} " \
-                          "actionable=#{actionable} accuracy=#{rolling_accuracy&.round(2)} id=#{prediction[:prediction_id][0..7]}"
+                log.info "[prediction] new: mode=#{mode} confidence=#{prediction[:confidence].round(2)} " \
+                         "actionable=#{actionable} accuracy=#{rolling_accuracy&.round(2)} id=#{prediction[:prediction_id]}"
 
                 {
                   prediction_id:    prediction[:prediction_id],
@@ -69,10 +76,14 @@ module Legion
 
               def resolve_prediction(prediction_id:, outcome:, actual: nil, identity: nil, agent_id: nil, **)
                 store = prediction_store(identity: identity, agent_id: agent_id)
+                log.debug { "action=resolve_prediction check=grade scoped=#{!identity.nil? || !agent_id.nil?}" }
                 result = store.grade(prediction_id: prediction_id, outcome: outcome, actual: actual)
-                return { resolved: false, reason: result[:reason] } if result[:reason]
+                if result[:reason]
+                  log.warn { "action=resolve_prediction prediction_id=#{prediction_id} reason=#{result[:reason]}" }
+                  return { resolved: false, reason: result[:reason] }
+                end
 
-                log.info "[prediction] resolved #{prediction_id[0..7]} outcome=#{outcome}"
+                log.info "[prediction] resolved #{prediction_id} outcome=#{outcome}"
                 record_outcome_trace(prediction: result[:prediction], outcome: outcome) if identity.nil? && agent_id.nil?
                 { resolved: true, prediction_id: prediction_id, outcome: outcome }
               end
@@ -85,16 +96,22 @@ module Legion
               end
 
               def prediction_accuracy(window: nil, identity: nil, agent_id: nil, domain: nil, **)
-                prediction_store(identity: identity, agent_id: agent_id).statistics(window: window, domain: domain)
+                measurement = prediction_store(identity: identity, agent_id: agent_id).statistics(window: window, domain: domain)
+                log.debug { "action=prediction_accuracy graded=#{measurement[:total_outcomes]} accuracy=#{measurement[:accuracy]}" }
+                measurement
               end
 
               def expire_stale_predictions(identity: nil, agent_id: nil, **)
-                prediction_store(identity: identity, agent_id: agent_id).expire_pending
+                result = prediction_store(identity: identity, agent_id: agent_id).expire_pending
+                log.debug { "action=expire_stale_predictions pending=#{result[:remaining_pending]}" }
+                log.info { "action=expire_stale_predictions expired=#{result[:expired_count]}" } if result[:expired_count].positive?
+                result
               end
 
               def prediction(prediction_id:, identity: nil, agent_id: nil, **)
                 store = prediction_store(identity: identity, agent_id: agent_id)
                 pred = store.prediction(prediction_id: prediction_id)
+                log.debug { "action=prediction found=#{!pred.nil?}" }
                 pred ? { found: true, prediction: pred } : { found: false }
               end
 
@@ -102,7 +119,9 @@ module Legion
 
               def erase_partner!(identity:, agent_id: nil, **)
                 store = prediction_store(identity: identity, agent_id: agent_id)
-                store.erase_partner!(identity: identity, agent_id: agent_id)
+                counts = store.erase_partner!(identity: identity, agent_id: agent_id)
+                log.info { "action=erase_predictions predictions=#{counts[:predictions_erased]} outcomes=#{counts[:outcomes_erased]}" }
+                counts
               end
 
               private
@@ -117,6 +136,7 @@ module Legion
               def estimate_confidence(mode:, context:, limits:)
                 base = limits[:mode_confidence][mode]
                 richness_bonus = [context.size * limits[:context_weight], limits[:max_context_bonus]].min
+                log.debug { "action=estimate_confidence base=#{base} bonus=#{richness_bonus}" }
                 [base + richness_bonus, 1.0].min
               end
 

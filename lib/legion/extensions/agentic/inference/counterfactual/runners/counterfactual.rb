@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Counterfactual
           module Runners
             module Counterfactual
+              include Legion::Logging::Helper
               include Helpers::Constants
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
@@ -14,11 +17,13 @@ module Legion
               def imagine_counterfactual(actual_outcome:, counterfactual_outcome:, antecedent:,
                                          scenario_type:, mutation_type:, domain:, plausibility:, **)
                 unless COUNTERFACTUAL_TYPES.include?(scenario_type)
+                  log.warn('action=imagine_counterfactual reason=invalid_scenario_type')
                   return { success: false, error: :invalid_scenario_type,
                            valid_types: COUNTERFACTUAL_TYPES }
                 end
 
                 unless MUTATION_TYPES.include?(mutation_type)
+                  log.warn('action=imagine_counterfactual reason=invalid_mutation_type')
                   return { success: false, error: :invalid_mutation_type,
                            valid_types: MUTATION_TYPES }
                 end
@@ -33,8 +38,8 @@ module Legion
                   plausibility:           plausibility
                 )
 
-                log.debug "[counterfactual] imagined: type=#{scenario_type} " \
-                          "domain=#{domain} id=#{scenario.id[0..7]}"
+                log.info "[counterfactual] imagined: type=#{scenario_type} " \
+                         "domain=#{domain} id=#{scenario.id}"
 
                 { success: true, scenario: scenario.to_h }
               end
@@ -48,17 +53,17 @@ module Legion
               def resolve_counterfactual(scenario_id:, lesson:, **)
                 scenario = engine.resolve(scenario_id: scenario_id, lesson: lesson)
                 if scenario
-                  log.info "[counterfactual] resolved: id=#{scenario_id[0..7]} lesson=#{lesson[0..40]}"
+                  log.info "[counterfactual] resolved: id=#{scenario_id}"
                   { success: true, scenario: scenario.to_h }
                 else
-                  log.debug "[counterfactual] resolve failed: id=#{scenario_id[0..7]} not found"
+                  log.warn "[counterfactual] resolve failed: id=#{scenario_id} not found"
                   { success: false, reason: :not_found }
                 end
               end
 
               def compute_regret(scenario_id:, **)
                 regret = engine.compute_regret(scenario_id: scenario_id)
-                log.debug "[counterfactual] regret: id=#{scenario_id[0..7]} value=#{regret.round(4)}"
+                log.debug "[counterfactual] regret: id=#{scenario_id} value=#{regret.round(4)}"
                 { success: true, scenario_id: scenario_id, regret: regret }
               end
 

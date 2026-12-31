@@ -17,7 +17,10 @@ RSpec.describe Legion::Extensions::Agentic::Inference, 'settings' do
     defaults = described_class.default_settings
     expect(described_class.method(:settings).owner).to eq(Legion::Settings::Helper)
     expect(defaults[:forecast_evaluation]).to eq(max_episodes: 256, horizon_seconds: 3600)
-    expect(described_class.settings).to include(defaults)
+    # Nested clients can already own a :client entry alongside a timer interval.
+    defaults.each do |section, values|
+      expect(described_class.settings.fetch(section)).to include(values)
+    end
     defaults[:forecast_evaluation][:max_episodes] = 1
     expect(described_class.settings[:forecast_evaluation]).to eq(max_episodes: 256, horizon_seconds: 3600)
     expect(described_class.default_settings[:forecast_evaluation]).to eq(max_episodes: 256, horizon_seconds: 3600)
@@ -43,6 +46,7 @@ RSpec.describe Legion::Extensions::Agentic::Inference, 'settings' do
       raise 'lost default' unless predictor.predict(mode: :functional_mapping)[:confidence] == 0.6
       raise 'wrong prior' unless tester.propose_hypothesis(description: 'first')[:prior] == 0.5
       raise 'wrong horizon' unless Legion::Extensions::Agentic::Inference.settings[:forecast_evaluation][:horizon_seconds] == 10
+      raise 'lost timer override' unless Legion::Extensions::Agentic::Inference.settings[:coherence][:update_interval_seconds] == 17
       File.write(path, Legion::JSON.dump({ extensions: { agentic: { inference: { hypothesis_testing: { prior_default: 0.25 } } } } }))
       Legion::Settings.reload!
       raise 'stale Bayesian prior' unless bayesian.add_bayesian_belief(content: 'second', domain: :test)[:prior] == 0.5
@@ -51,10 +55,12 @@ RSpec.describe Legion::Extensions::Agentic::Inference, 'settings' do
       raise 'stale prediction' unless predictor.predict(mode: :boundary_testing)[:confidence] == 0.5
       raise 'stale prior' unless tester.propose_hypothesis(description: 'second')[:prior] == 0.25
       raise 'stale horizon' unless Legion::Extensions::Agentic::Inference.settings[:forecast_evaluation][:horizon_seconds] == 3600
+      raise 'stale timer' unless Legion::Extensions::Agentic::Inference.settings[:coherence][:update_interval_seconds] == 120
     RUBY
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'config.json')
       overrides = { forecast_evaluation: { horizon_seconds: 10 }, prediction: { mode_confidence: { boundary_testing: 0.0 } }, bayesian: { prior_default: 0.6 } }
+      overrides[:coherence] = { update_interval_seconds: 17 }
       File.write(path, Legion::JSON.dump({ extensions: { agentic: { sibling: { enabled: false }, inference: overrides } } }))
       env = { 'HOME' => dir, 'LEGION_DNS_BOOTSTRAP' => 'false' }
       _, error, status = Open3.capture3(env, RbConfig.ruby, '-Ilib', '-e', script, path)

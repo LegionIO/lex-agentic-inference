@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module Gravity
           module Helpers
             class GravityEngine
+              include Legion::Logging::Helper
+
               attr_reader :attractors, :orbiting_thoughts, :capture_events, :escape_events
 
               def initialize
@@ -46,6 +50,7 @@ module Legion
               end
 
               def simulate_tick
+                log.debug { "action=simulate_tick attractors=#{@attractors.size} orbiting=#{@orbiting_thoughts.size}" }
                 captures = []
                 escapes  = []
 

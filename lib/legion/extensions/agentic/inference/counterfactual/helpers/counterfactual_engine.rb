@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 require 'securerandom'
 
 module Legion
@@ -9,6 +11,7 @@ module Legion
         module Counterfactual
           module Helpers
             class CounterfactualEngine
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :scenarios
@@ -133,6 +136,7 @@ module Legion
                 return unless @scenarios.size >= MAX_SCENARIOS
 
                 oldest = @scenarios.values.min_by(&:created_at)
+                log.debug { "action=prune_if_needed reason=capacity scenario_id=#{oldest&.id}" }
                 @scenarios.delete(oldest.id) if oldest
               end
 

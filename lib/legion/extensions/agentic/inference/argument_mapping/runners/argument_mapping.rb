@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,11 +9,12 @@ module Legion
         module ArgumentMapping
           module Runners
             module ArgumentMapping
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def create_argument(claim:, domain: :general, warrant: nil, qualifier: :presumably, **)
-                log.info "[argument_mapping] create_argument: claim=#{claim} domain=#{domain}"
+                log.debug { "action=create_argument warrant=#{!warrant.nil?}" }
                 engine.create_argument(claim: claim, domain: domain, warrant: warrant, qualifier: qualifier)
               end
 
@@ -26,7 +29,7 @@ module Legion
               end
 
               def add_argument_rebuttal(argument_id:, content:, impact: 0.5, **)
-                log.info "[argument_mapping] add_rebuttal: id=#{argument_id} impact=#{impact}"
+                log.debug "[argument_mapping] add_rebuttal: id=#{argument_id} impact=#{impact}"
                 engine.add_rebuttal(argument_id: argument_id, content: content, impact: impact)
               end
 

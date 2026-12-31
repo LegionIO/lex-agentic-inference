@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 require 'securerandom'
 require 'legion/extensions/agentic/inference/settings'
 
@@ -10,6 +12,8 @@ module Legion
         module Prediction
           module Helpers
             class PredictionStore
+              include Legion::Logging::Helper
+
               GRADES = %i[correct incorrect partial].freeze
 
               attr_reader :identity, :agent_id
@@ -44,6 +48,7 @@ module Legion
                 config = Legion::Extensions::Agentic::Inference.settings
                 Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
                 capacity = config[:prediction][:max_predictions]
+                log.debug { "action=write_prediction capacity=#{capacity}" }
                 @mutex.synchronize do
                   id = prediction[:prediction_id] ||= SecureRandom.uuid
                   return id if @predictions.key?(id) || @outcomes.any? { |entry| entry[:prediction_id] == id }
@@ -81,6 +86,7 @@ module Legion
                 config = Legion::Extensions::Agentic::Inference.settings
                 Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
                 capacity = config[:prediction][:max_outcomes]
+                log.debug { "action=grade expiry_requested=#{outcome == :expired} outcome_limit=#{capacity}" }
                 @mutex.synchronize do
                   pred = @predictions[prediction_id]
                   return { reason: :not_found } unless pred
@@ -132,6 +138,7 @@ module Legion
                 Legion::Extensions::Agentic::Inference.validate_settings!(config: config, section: :prediction)
                 limits = config[:prediction]
                 window = limits[:accuracy_window] if window.nil?
+                log.debug { "action=statistics window=#{window} domain_filter=#{!domain.nil?}" }
                 @mutex.synchronize do
                   observations = matching(domain, limits[:max_outcomes])
                   recent = observations.last(window.clamp(0, observations.size))

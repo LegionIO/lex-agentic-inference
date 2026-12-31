@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module CausalAttribution
           module Runners
             module CausalAttribution
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -23,8 +26,7 @@ module Legion
                   controllability: controllability.to_sym,
                   confidence:      conf
                 )
-                log.info "[causal_attribution] create id=#{attr.id} event=#{event} " \
-                         "outcome=#{outcome} locus=#{locus} emotion=#{attr.emotional_response}"
+                log.info { "action=create_causal_attribution attribution_id=#{attr.id} locus=#{locus} confidence=#{conf}" }
                 { success: true, attribution: attr.to_h }
               end
 
@@ -40,8 +42,8 @@ module Legion
                   return { success: false, attribution_id: attribution_id, found: false }
                 end
 
-                log.debug "[causal_attribution] reattribute id=#{attribution_id} " \
-                          "locus=#{result.locus} emotion=#{result.emotional_response}"
+                log.info "[causal_attribution] reattribute id=#{attribution_id} " \
+                         "locus=#{result.locus} emotion=#{result.emotional_response}"
                 { success: true, attribution: result.to_h }
               end
 

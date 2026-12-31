@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 require 'securerandom'
 
 module Legion
@@ -9,6 +11,7 @@ module Legion
         module PredictiveProcessing
           module Helpers
             class GenerativeModel
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :id, :domain, :confidence, :precision, :prediction_error, :state,
@@ -125,6 +128,7 @@ module Legion
               end
 
               def update_state
+                log.debug { "action=update_state previous=#{@state} observations=#{@history.size} precision=#{@precision}" }
                 @state = if surprised?
                            :surprised
                          elsif @history.size < 5

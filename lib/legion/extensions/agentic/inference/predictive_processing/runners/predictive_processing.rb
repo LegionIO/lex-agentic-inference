@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,19 +9,30 @@ module Legion
         module PredictiveProcessing
           module Runners
             module PredictiveProcessing
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def add_generative_model(domain:, **)
-                return { added: false, reason: :missing_domain } if domain.nil? || domain.to_s.strip.empty?
+                if domain.nil? || domain.to_s.strip.empty?
+                  log.warn('action=add_generative_model reason=missing_domain')
+                  return { added: false, reason: :missing_domain }
+                end
 
                 result = default_processor.add_model(domain: domain.to_sym)
-                log.debug "[predictive_processing] add_model domain=#{domain} added=#{result[:added]}"
+                if result[:added]
+                  log.info { "action=add_generative_model model_id=#{result[:model_id]}" }
+                else
+                  log.warn { "action=add_generative_model reason=#{result[:reason]}" }
+                end
                 result
               end
 
               def predict_from_model(domain:, context: {}, **)
-                return { predicted: false, reason: :missing_domain } if domain.nil?
+                if domain.nil?
+                  log.warn('action=predict_from_model reason=missing_domain')
+                  return { predicted: false, reason: :missing_domain }
+                end
 
                 prediction = default_processor.predict(domain: domain.to_sym, context: context)
                 log.debug "[predictive_processing] predict domain=#{domain} " \
@@ -28,19 +41,29 @@ module Legion
               end
 
               def observe_outcome(domain:, actual:, predicted:, **)
-                return { observed: false, reason: :missing_domain } if domain.nil?
+                if domain.nil?
+                  log.warn('action=observe_outcome reason=missing_domain')
+                  return { observed: false, reason: :missing_domain }
+                end
 
                 result = default_processor.observe(
                   domain:    domain.to_sym,
                   actual:    actual,
                   predicted: predicted
                 )
-                log_observe(domain, result)
+                if result[:observed]
+                  log.info { "action=observe_outcome prediction_error=#{result[:prediction_error]&.round(3)} mode=#{result[:inference_mode]}" }
+                else
+                  log.warn { "action=observe_outcome reason=#{result[:reason]}" }
+                end
                 result
               end
 
               def inference_mode(domain:, **)
-                return { mode: nil, reason: :missing_domain } if domain.nil?
+                if domain.nil?
+                  log.warn('action=inference_mode reason=missing_domain')
+                  return { mode: nil, reason: :missing_domain }
+                end
 
                 mode = default_processor.inference_mode(domain.to_sym)
                 log.debug "[predictive_processing] inference_mode domain=#{domain} mode=#{mode}"
@@ -48,9 +71,13 @@ module Legion
               end
 
               def free_energy(domain: nil, **)
+                log.debug { "action=free_energy domain_filter=#{!domain.nil?}" }
                 if domain
                   fe = default_processor.free_energy_for(domain.to_sym)
-                  return { domain: domain, free_energy: nil, reason: :domain_not_found } if fe.nil?
+                  if fe.nil?
+                    log.warn('action=free_energy reason=domain_not_found')
+                    return { domain: domain, free_energy: nil, reason: :domain_not_found }
+                  end
 
                   { domain: domain, free_energy: fe }
                 else
@@ -86,14 +113,6 @@ module Legion
 
               def default_processor
                 @default_processor ||= Helpers::PredictiveProcessor.new
-              end
-
-              def log_observe(domain, result)
-                return unless result[:observed]
-
-                log.debug "[predictive_processing] observe domain=#{domain} " \
-                          "error=#{result[:prediction_error]&.round(3)} " \
-                          "mode=#{result[:inference_mode]}"
               end
             end
           end

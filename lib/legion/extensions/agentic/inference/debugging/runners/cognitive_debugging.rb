@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,12 +9,13 @@ module Legion
         module Debugging
           module Runners
             module CognitiveDebugging
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def detect_error(error_type:, description:, severity:, source_phase:, confidence_at_detection: 0.5, **)
                 unless Helpers::Constants::ERROR_TYPES.include?(error_type)
-                  log.debug "[cognitive_debugging] detect_error: invalid error_type=#{error_type}"
+                  log.warn "[cognitive_debugging] detect_error: invalid error_type=#{error_type}"
                   return { success: false, error: :invalid_error_type, valid: Helpers::Constants::ERROR_TYPES }
                 end
 
@@ -25,7 +28,7 @@ module Legion
                 )
 
                 if err
-                  log.info "[cognitive_debugging] error detected: id=#{err.id[0..7]} type=#{error_type} " \
+                  log.info "[cognitive_debugging] error detected: id=#{err.id} type=#{error_type} " \
                            "phase=#{source_phase} severity=#{err.severity_label}"
                   { success: true, error_id: err.id, error_type: error_type, severity_label: err.severity_label }
                 else
@@ -43,29 +46,29 @@ module Legion
                 )
 
                 if trace
-                  log.info "[cognitive_debugging] error traced: error_id=#{error_id[0..7]} " \
-                           "trace_id=#{trace.id[0..7]} depth=#{trace.depth} root_cause=#{root_cause}"
+                  log.info "[cognitive_debugging] error traced: error_id=#{error_id} " \
+                           "trace_id=#{trace.id} depth=#{trace.depth} root_cause=#{root_cause}"
                   { success: true, trace_id: trace.id, depth: trace.depth, root_cause: root_cause }
                 else
-                  log.debug "[cognitive_debugging] trace_error: error_id=#{error_id[0..7]} not found or cap"
+                  log.warn "[cognitive_debugging] trace_error: error_id=#{error_id} not found or cap"
                   { success: false, error: :not_found_or_cap }
                 end
               end
 
               def propose_correction(error_id:, strategy:, description:, **)
                 unless Helpers::Constants::CORRECTION_STRATEGIES.include?(strategy)
-                  log.debug "[cognitive_debugging] propose_correction: invalid strategy=#{strategy}"
+                  log.warn "[cognitive_debugging] propose_correction: invalid strategy=#{strategy}"
                   return { success: false, error: :invalid_strategy, valid: Helpers::Constants::CORRECTION_STRATEGIES }
                 end
 
                 correction = engine.propose_correction(error_id: error_id, strategy: strategy, description: description)
 
                 if correction
-                  log.info "[cognitive_debugging] correction proposed: error_id=#{error_id[0..7]} " \
-                           "correction_id=#{correction.id[0..7]} strategy=#{strategy}"
+                  log.info "[cognitive_debugging] correction proposed: error_id=#{error_id} " \
+                           "correction_id=#{correction.id} strategy=#{strategy}"
                   { success: true, correction_id: correction.id, strategy: strategy }
                 else
-                  log.debug "[cognitive_debugging] propose_correction: error_id=#{error_id[0..7]} not found"
+                  log.warn "[cognitive_debugging] propose_correction: error_id=#{error_id} not found"
                   { success: false, error: :not_found }
                 end
               end
@@ -74,10 +77,10 @@ module Legion
                 correction = engine.apply_correction(correction_id: correction_id)
 
                 if correction
-                  log.info "[cognitive_debugging] correction applied: id=#{correction_id[0..7]}"
+                  log.info "[cognitive_debugging] correction applied: id=#{correction_id}"
                   { success: true, correction_id: correction_id, applied: true }
                 else
-                  log.debug "[cognitive_debugging] apply_correction: id=#{correction_id[0..7]} not found"
+                  log.warn "[cognitive_debugging] apply_correction: id=#{correction_id} not found"
                   { success: false, error: :not_found }
                 end
               end
@@ -86,12 +89,12 @@ module Legion
                 correction = engine.measure_correction(correction_id: correction_id, effectiveness: effectiveness)
 
                 if correction
-                  log.info "[cognitive_debugging] correction measured: id=#{correction_id[0..7]} " \
+                  log.info "[cognitive_debugging] correction measured: id=#{correction_id} " \
                            "effectiveness=#{correction.effectiveness} effective=#{correction.effective?}"
                   { success: true, correction_id: correction_id, effectiveness: correction.effectiveness,
                     effective: correction.effective? }
                 else
-                  log.debug "[cognitive_debugging] measure_correction: id=#{correction_id[0..7]} not found"
+                  log.warn "[cognitive_debugging] measure_correction: id=#{correction_id} not found"
                   { success: false, error: :not_found }
                 end
               end
@@ -100,10 +103,10 @@ module Legion
                 err = engine.resolve_error(error_id: error_id)
 
                 if err
-                  log.info "[cognitive_debugging] error resolved: id=#{error_id[0..7]}"
+                  log.info "[cognitive_debugging] error resolved: id=#{error_id}"
                   { success: true, error_id: error_id, resolved: true }
                 else
-                  log.debug "[cognitive_debugging] resolve_error: id=#{error_id[0..7]} not found"
+                  log.warn "[cognitive_debugging] resolve_error: id=#{error_id} not found"
                   { success: false, error: :not_found }
                 end
               end

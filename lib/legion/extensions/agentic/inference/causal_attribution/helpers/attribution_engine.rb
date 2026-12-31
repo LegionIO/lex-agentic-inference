@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module CausalAttribution
           module Helpers
             class AttributionEngine
+              include Legion::Logging::Helper
+
               def initialize
                 @attributions = {}
                 @history      = []
@@ -67,6 +71,7 @@ module Legion
               end
 
               def attribution_bias
+                log.debug { "action=attribution_bias observations=#{@attributions.size}" }
                 return { bias: :none, detail: 'no attributions' } if @attributions.empty?
 
                 all     = @attributions.values
